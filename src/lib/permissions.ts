@@ -16,8 +16,6 @@ const ISM_PAGES: PageName[] = [
   'dashboard', 'finance', 'subscriptions',
   'users', 'history', 'profile',
   'import-eleves',
-  // Accueil des entités : c'est là que se trouve le changement d'entité.
-  'entities',
   // Historique des paiements (parents ↔ école), paginé depuis la base.
   'paiements',
   // Les QR Cartes Student ne sont pas exposés à l'Espace ISM :
@@ -62,7 +60,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   gestionnaire: 'Caissier',
   admin: 'Espace ISM',
   rh: 'Direction du Capital Humain',
-  'superviseur-dangote': 'Superviseur MIAM\'S',
+  'superviseur-dangote': "MIAM'S MARKETS AND FOOD",
   'employe-dangote': 'Employé Dangote',
 };
 
@@ -96,7 +94,7 @@ export const PAGE_LABEL: Record<PageName, string> = {
   paiements: 'Historique des paiements',
   entities: 'Entités',
   'dangote-rh': 'Espace Direction du Capital Humain Dangote',
-  'dangote-superviseur': 'Espace Superviseur MIAM\'S Dangote',
+  'dangote-superviseur': "MIAM'S MARKETS AND FOOD",
   'dangote-employe': 'Espace Employé Dangote',
   'dangote-qrgallery': 'Gallerie QR Code',
   'dangote-import-employes': 'Import employés Dangote',

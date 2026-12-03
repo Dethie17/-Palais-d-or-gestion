@@ -30,8 +30,8 @@ const EntitiesPage = ({ onNavigate }: { onNavigate: (page: PageName) => void }) 
   };
 
   const spacesBySlug: Record<string, string[]> = {
-    'groupe-ism': ['Espace Caissier', 'Espace Parent', 'Espace Superviseur', 'Espace ISM'],
-    'dangote': ['Espace Direction du Capital Humain', 'Espace Employé Dangote', 'Espace Superviseur MIAM\'S'],
+    'groupe-ism': ['Espace Caissier', 'Espace Parent', 'Espace Superviseur'],
+    'dangote': ['Espace Direction du Capital Humain', 'Espace Employé Dangote', "MIAM'S MARKETS AND FOOD"],
   };
 
   const load = async () => {
