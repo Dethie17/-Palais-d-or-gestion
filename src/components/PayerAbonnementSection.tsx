@@ -3,7 +3,7 @@ import { useResto } from '@/context/RestoContext';
 import type { Child } from '@/types/menu';
 import { isValidSnPhone } from '@/lib/wave';
 import {
-  prochainsMois, labelMois, debutDeMoisIso, selectionConsecutive, etatMoisPourAbonnements,
+  moisSuivant, labelMois, debutDeMoisIso, selectionConsecutive, etatMoisPourAbonnements,
   type MoisAvecEtat, type MoisCle,
 } from '@/lib/aboMois';
 import { cycleOfClass, CYCLE_LABEL } from '@/lib/schoolCycles';
@@ -58,7 +58,13 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
   );
 
   const months = useMemo(() => {
-    const disponibles = prochainsMois(8).filter((mois) => mois.cle >= '2026-11');
+    // Année scolaire : novembre 2026 → juin 2027 (tous les mois affichés).
+    const disponibles: { cle: MoisCle; label: string }[] = [];
+    let cle: MoisCle = '2026-11';
+    while (cle <= '2027-06') {
+      disponibles.push({ cle, label: labelMois(cle) });
+      cle = moisSuivant(cle, 1);
+    }
     return etatMoisPourAbonnements(subsOfChildren, paidSubIds, disponibles);
   }, [subsOfChildren, paidSubIds]);
 
@@ -246,8 +252,12 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
                     </button>
                   )}
                   {libre && !checked && (
-                    <span data-testid={blocageOrdre ? `abo-bloque-${m.cle}` : `abo-impaye-${m.cle}`} className={`text-[10px] font-black whitespace-nowrap ${blocageOrdre ? 'text-slate-400' : 'text-red-600'}`}>
-                      {blocageOrdre ? 'Bloqué' : 'Impayé'}
+                    <span
+                      data-testid={`abo-impaye-${m.cle}`}
+                      title={blocageOrdre ? "Réglez d'abord les mois précédents" : undefined}
+                      className={`text-[10px] font-black whitespace-nowrap ${blocageOrdre ? 'text-slate-400' : 'text-red-600'}`}
+                    >
+                      Impayé
                     </span>
                   )}
                   {checked && (
