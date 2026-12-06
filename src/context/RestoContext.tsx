@@ -1026,7 +1026,9 @@ export function RestoProvider({ children }: { children: ReactNode }) {
             profRes.data.map((r) => ({
               parentUsername: r.parent_username, firstName: r.first_name,
               lastName: r.last_name, phone: r.phone ?? '',
-              authUsername: r.auth_username ?? undefined, updatedAt: r.updated_at,
+              authUsername: r.auth_username ?? undefined,
+              createdAt: r.created_at ?? undefined,
+              updatedAt: r.updated_at,
             })),
           );
         }

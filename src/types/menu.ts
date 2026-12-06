@@ -256,6 +256,7 @@ export interface ParentProfile {
   phone: string;
   /** Fiche famille publiée par la DAF, remplie par le parent. Obligatoire avant d'inscrire des enfants. */
   fichePubliee?: boolean;
+  createdAt?: string;
   updatedAt?: string;
 }
 

@@ -3,7 +3,7 @@ import { useResto } from '@/context/RestoContext';
 import type { Child } from '@/types/menu';
 import { isValidSnPhone } from '@/lib/wave';
 import {
-  moisSuivant, labelMois, debutDeMoisIso, selectionConsecutive, etatMoisPourAbonnements,
+  moisSuivant, labelMois, debutDeMoisIso, selectionConsecutive, etatMoisPourAbonnements, cleMois,
   type MoisAvecEtat, type MoisCle,
 } from '@/lib/aboMois';
 import { cycleOfClass, CYCLE_LABEL } from '@/lib/schoolCycles';
@@ -23,7 +23,7 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
   ) => Promise<void>;
   onError: (text: string) => void;
 }) => {
-  const { formulas, subscriptions, payments, cancelSubscription } = useResto();
+  const { formulas, subscriptions, payments, cancelSubscription, parentProfileOf } = useResto();
   const [childIds, setChildIds] = useState<string[]>(kids[0]?.id ? [kids[0].id] : []);
   const [selected, setSelected] = useState<MoisCle[]>([]);
   const [phone, setPhone] = useState('');
@@ -58,15 +58,25 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
   );
 
   const months = useMemo(() => {
-    // Année scolaire : novembre 2026 → juin 2027 (tous les mois affichés).
+    // La facturation commence au mois de création du compte parent (pas avant).
+    const parentUsername = kids.find((k) => childIds.includes(k.id))?.parentUsername ?? kids[0]?.parentUsername;
+    const profile = parentUsername ? parentProfileOf(parentUsername) : undefined;
+    const childCreated = kids
+      .filter((k) => (parentUsername ? k.parentUsername === parentUsername : true))
+      .map((k) => cleMois(k.createdAt))
+      .filter((x): x is MoisCle => !!x)
+      .sort()[0];
+    const creationCle = cleMois(profile?.createdAt) ?? cleMois(profile?.updatedAt) ?? childCreated;
+    const minCle: MoisCle = creationCle && creationCle > '2026-11' ? creationCle : '2026-11';
+    // Année scolaire : de minCle jusqu'à juin 2027.
     const disponibles: { cle: MoisCle; label: string }[] = [];
-    let cle: MoisCle = '2026-11';
+    let cle: MoisCle = minCle;
     while (cle <= '2027-06') {
       disponibles.push({ cle, label: labelMois(cle) });
       cle = moisSuivant(cle, 1);
     }
     return etatMoisPourAbonnements(subsOfChildren, paidSubIds, disponibles);
-  }, [subsOfChildren, paidSubIds]);
+  }, [subsOfChildren, paidSubIds, kids, childIds, parentProfileOf]);
 
   useEffect(() => {
     setSelected((prev) => {
@@ -80,7 +90,6 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
     const formula = aboOfChild.get(child.id);
     return sum + (formula ? officialPrice(formula.id, formulas) : 0);
   }, 0) * selected.length;
-  const consecutif = selectionConsecutive(selected);
 
   const peutChoisir = (cle: MoisCle): boolean => {
     const m = months.find((x) => x.cle === cle);
@@ -118,10 +127,6 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
     }
     if (selected.length === 0) {
       setError('Sélectionnez au moins un mois à payer.');
-      return;
-    }
-    if (!consecutif) {
-      setError('Les mois sélectionnés doivent être consécutifs (paiement par tranches mensuelles).');
       return;
     }
     if (!isValidSnPhone(phone)) {
@@ -239,11 +244,6 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
             })}
           </div>
           {notice && <p className="text-xs font-bold text-emerald-700 mt-1">{notice}</p>}
-          {!consecutif && (
-            <p className="text-xs font-bold text-amber-700 mt-1 flex items-center gap-1">
-              <AlertTriangle className="w-3.5 h-3.5" /> Les mois sélectionnés doivent être consécutifs.
-            </p>
-          )}
         </div>
       </div>
 
