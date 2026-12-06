@@ -11,7 +11,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { adminClient, isMissingFunction } from './_lib/supabaseAdmin.js';
 import { requireRole, type AppRole, type Caller } from './_lib/session.js';
