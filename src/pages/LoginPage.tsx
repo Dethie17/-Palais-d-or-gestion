@@ -15,7 +15,8 @@ const ROLE_ORDER: UserRole[] = ['client', 'personnel', 'gestionnaire', 'admin'];
 
 const ENTITY_SPACES: Record<string, { label: string; roles: UserRole[]; roleLabels?: Partial<Record<UserRole, string>> }> = {
   'groupe-ism': { label: 'Groupe ISM', roles: ['client', 'personnel', 'gestionnaire', 'admin'] },
-  'dangote': { label: 'Dangote', roles: ['rh', 'superviseur-dangote', 'employe-dangote'], roleLabels: { rh: 'Direction du Capital Humain', 'superviseur-dangote': 'Superviseur MIAM\'S', 'employe-dangote': 'Employé Dangote' } },
+  'groupe-dangote': { label: 'Groupe Dangote', roles: ['employe-dangote', 'superviseur-dangote', 'rh'], roleLabels: { 'employe-dangote': 'Employ?', 'superviseur-dangote': 'Superviseur', rh: 'Admin RH' } },
+  'dangote': { label: 'Dangote', roles: ['rh', 'superviseur-dangote', 'employe-dangote'], roleLabels: { rh: 'Direction du Capital Humain', 'superviseur-dangote': "MIAM'S MARKETS AND FOOD", 'employe-dangote': 'Employé Dangote' } },
 };
 
 /** Points forts affichés sur chaque carte profil (100 % icônes Lucide). */
@@ -64,7 +65,7 @@ const ROLE_HIGHLIGHTS: Record<UserRole | 'caissier' | 'manager', { icon: LucideI
  * - Personnel, caissier, DG : connexion par identifiants fournis par l'Espace ISM.
  */
 const LoginPage = () => {
-  const { login, loginParent } = useAuth();
+  const { login, loginParent, loginEmployee } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -97,6 +98,8 @@ const LoginPage = () => {
   }, [lockUntil]);
 
   const isParent = selectedRole === 'client';
+  const isEmployeeDangote = selectedRole === 'employe-dangote';
+  const isStaff = selectedRole !== null && !isParent && !isEmployeeDangote;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -342,7 +345,7 @@ const LoginPage = () => {
               )}
             </div>
 
-            {!isParent && (
+            {isStaff && (
               <div>
                 <label htmlFor="login-password" className="block text-sm font-semibold text-slate-700 mb-2">
                   Mot de passe

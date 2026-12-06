@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ScanLine,
   Search,
+  Settings,
   ShieldCheck,
   StopCircle,
   Users,
@@ -59,8 +60,9 @@ import {
   StatCard,
   StatusBadge,
 } from '@/components/dangote/DangoteUI';
+import DangoteAccountSettings from '@/components/dangote/DangoteAccountSettings';
 
-const DangoteSuperviseurPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) => {
+const DangoteSuperviseurPage = () => {
   const { user } = useAuth();
   const entiteId = user?.entiteId ?? '';
   const allowed = Boolean(user && (user.role === 'superviseur-dangote' || user.role === 'admin'));
@@ -217,6 +219,7 @@ const DangoteSuperviseurPage = ({ onNavigate }: { onNavigate?: (page: string) =>
     }
     setSelected(found);
     setValidationError(null);
+    if (source === 'qr') setHistoryEmployee(found);
   };
 
   const startScan = async () => {
@@ -344,18 +347,18 @@ const DangoteSuperviseurPage = ({ onNavigate }: { onNavigate?: (page: string) =>
   };
 
   if (!allowed) {
-    return <div className="p-8 font-bold text-red-600">Accès réservé au Superviseur MIAM’S.</div>;
+    return <div className="p-8 font-bold text-red-600">Accès réservé à MIAM'S MARKETS AND FOOD.</div>;
   }
 
   if (loading && !dashboard) {
-    return <div className="p-4 lg:p-8"><LoadingState label="Chargement de l’espace Superviseur…" /></div>;
+    return <div className="p-4 lg:p-8"><LoadingState label="Chargement de l’espace MIAM'S MARKETS AND FOOD…" /></div>;
   }
 
   return (
     <div className="space-y-6 bg-gradient-to-b from-slate-50 via-emerald-50/60 to-slate-100 p-4 lg:p-8">
       <DangotePageHeader
-        eyebrow="Comptoir MIAM'S"
-        title="Espace Superviseur"
+        eyebrow="Comptoir MIAM'S MARKETS AND FOOD"
+        title="MIAM'S MARKETS AND FOOD"
         description="Scannez les QR, validez les repas et suivez le service du jour."
         icon={<UtensilsCrossed className="h-5 w-5" />}
         actions={
@@ -380,15 +383,10 @@ const DangoteSuperviseurPage = ({ onNavigate }: { onNavigate?: (page: string) =>
               <p className="text-sm font-black text-amber-900">Budget cantine à surveiller</p>
               <p className="text-xs text-amber-700">
                 Solde disponible : {formatMoney(budgetSolde, devise)}
-                {budgetSeuil > 0 ? ` · seuil d’alerte ${formatMoney(budgetSeuil, devise)}` : ''}. Rechargez pour garantir les subventions.
+                {budgetSeuil > 0 ? ` · seuil d’alerte ${formatMoney(budgetSeuil, devise)}` : ''}. Contactez la RH pour garantir les subventions.
               </p>
             </div>
           </div>
-          {onNavigate ? (
-            <button className={primaryButtonClass} onClick={() => onNavigate('dangote-budget-recharge')}>
-              <Wallet className="h-4 w-4" /> Recharger le budget
-            </button>
-          ) : null}
         </div>
       ) : null}
 
@@ -405,6 +403,7 @@ const DangoteSuperviseurPage = ({ onNavigate }: { onNavigate?: (page: string) =>
           <TabsTrigger value="commandes" className="gap-1.5"><UtensilsCrossed className="h-4 w-4" /> Commandes du jour</TabsTrigger>
           <TabsTrigger value="employes" className="gap-1.5"><Users className="h-4 w-4" /> Employés</TabsTrigger>
           <TabsTrigger value="rapports" className="gap-1.5"><CalendarDays className="h-4 w-4" /> Rapports</TabsTrigger>
+          <TabsTrigger value="parametres" className="gap-1.5"><Settings className="h-4 w-4" /> Paramètres</TabsTrigger>
         </TabsList>
 
         <TabsContent value="validation" className="space-y-4">
@@ -801,43 +800,72 @@ const DangoteSuperviseurPage = ({ onNavigate }: { onNavigate?: (page: string) =>
             )}
           </Panel>
         </TabsContent>
+
+        <TabsContent value="parametres" className="space-y-4">
+          <DangoteAccountSettings />
+        </TabsContent>
       </Tabs>
 
       <Dialog open={Boolean(historyEmployee)} onOpenChange={(open) => { if (!open) setHistoryEmployee(null); }}>
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Historique de {employeeName(historyEmployee)}</DialogTitle>
-            <DialogDescription>{historyEmployee?.matricule} · {historyEmployee?.service ?? 'Sans service'}</DialogDescription>
+            <DialogTitle>Historique comptable ? {employeeName(historyEmployee)}</DialogTitle>
+            <DialogDescription>{historyEmployee?.matricule} ? {historyEmployee?.service ?? 'Sans service'} ? Suivi des repas consomm?s et retenues salaire.</DialogDescription>
           </DialogHeader>
           {(() => {
             const rows = historyEmployee ? repas.filter((row) => row.employe_id === historyEmployee.id) : [];
-            if (rows.length === 0) return <EmptyState title="Aucun repas enregistré" />;
+            const valides = rows.filter((row) => row.statut === 'valide');
+            const totalPrix = valides.reduce((s, r) => s + num(r.prix), 0);
+            const totalSubvention = valides.reduce((s, r) => s + num(r.subvention_appliquee), 0);
+            const totalRetenue = valides.reduce((s, r) => s + num(r.retenue_salaire), 0);
             return (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2">Date</th>
-                      <th className="px-3 py-2">Type</th>
-                      <th className="px-3 py-2">Prix</th>
-                      <th className="px-3 py-2">Subvention</th>
-                      <th className="px-3 py-2">Retenue</th>
-                      <th className="px-3 py-2">Statut</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr key={row.id} className="border-t border-slate-100">
-                        <td className="px-3 py-2 text-slate-700">{formatDateFr(row.date_jour)}<span className="block text-xs text-slate-400">{formatTimeFr(row.created_at)}</span></td>
-                        <td className="px-3 py-2">{row.type_repas}</td>
-                        <td className="px-3 py-2">{formatMoney(row.prix, devise)}</td>
-                        <td className="px-3 py-2">{formatMoney(row.subvention_appliquee, devise)}</td>
-                        <td className="px-3 py-2">{formatMoney(row.retenue_salaire, devise)}</td>
-                        <td className="px-3 py-2"><StatusBadge tone={row.statut === 'valide' ? 'green' : 'red'}>{statutRepasLabel(row.statut)}</StatusBadge></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Repas valid?s</p><p className="mt-1 text-lg font-bold text-slate-900">{valides.length}</p></div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Valeur repas</p><p className="mt-1 text-lg font-bold text-slate-900">{formatMoney(totalPrix, devise)}</p></div>
+                  <div className="rounded-xl border border-green-200 bg-green-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-green-700">Subvention Dangote</p><p className="mt-1 text-lg font-bold text-green-800">{formatMoney(totalSubvention, devise)}</p></div>
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Retenue salaire</p><p className="mt-1 text-lg font-bold text-amber-800">{formatMoney(totalRetenue, devise)}</p></div>
+                </div>
+                {rows.length === 0 ? <EmptyState title="Aucun repas enregistr?" description="Cet employ? n'a pas encore de consommation enregistr?e." /> : (
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full text-sm">
+                      <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2">Date / Heure</th>
+                          <th className="px-3 py-2">Type</th>
+                          <th className="px-3 py-2">Prix repas</th>
+                          <th className="px-3 py-2">Subvention</th>
+                          <th className="px-3 py-2">Retenue salari?</th>
+                          <th className="px-3 py-2">Statut</th>
+                          <th className="px-3 py-2">R?f.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr key={row.id} className="border-t border-slate-100">
+                            <td className="px-3 py-2 text-slate-700">{formatDateFr(row.date_jour)}<span className="block text-xs text-slate-400">{formatTimeFr(row.created_at)}</span></td>
+                            <td className="px-3 py-2 capitalize">{row.type_repas}</td>
+                            <td className="px-3 py-2 font-medium text-slate-800">{formatMoney(row.prix, devise)}</td>
+                            <td className="px-3 py-2 text-green-700">{formatMoney(row.subvention_appliquee, devise)}</td>
+                            <td className="px-3 py-2 text-amber-700">{formatMoney(row.retenue_salaire, devise)}</td>
+                            <td className="px-3 py-2"><StatusBadge tone={row.statut === 'valide' ? 'green' : 'red'}>{statutRepasLabel(row.statut)}</StatusBadge></td>
+                            <td className="px-3 py-2 text-xs text-slate-500">{row.reference || '?'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                        <tr>
+                          <td className="px-3 py-2" colSpan={2}>Total (repas valid?s)</td>
+                          <td className="px-3 py-2">{formatMoney(totalPrix, devise)}</td>
+                          <td className="px-3 py-2 text-green-700">{formatMoney(totalSubvention, devise)}</td>
+                          <td className="px-3 py-2 text-amber-700">{formatMoney(totalRetenue, devise)}</td>
+                          <td className="px-3 py-2" colSpan={2}>{valides.length} repas</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+                <p className="text-xs text-slate-500">La retenue salari? correspond au montant ? d?duire du salaire apr?s subvention Dangote. Les repas refus?s ne sont pas comptabilis?s dans les totaux.</p>
               </div>
             );
           })()}
