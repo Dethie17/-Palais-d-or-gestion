@@ -788,10 +788,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!mat) return { ok: false, error: 'Matricule requis (ex : 10082877).' };
     if (!isSupabaseConfigured) return { ok: false, error: 'Connexion indisponible hors ligne.' };
     try {
-      const res = await fetch('/api/auth/login-employee', {
+      const res = await fetch('/api/dangote', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ matricule: mat }),
+        body: JSON.stringify({ action: 'login-employee', matricule: mat }),
       });
       const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; accessToken?: string; refreshToken?: string; };
       if (!res.ok || !payload.ok || !payload.accessToken || !payload.refreshToken) {

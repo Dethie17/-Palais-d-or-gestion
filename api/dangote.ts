@@ -1164,12 +1164,49 @@ async function generateFacture(
 // ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
+async function loginEmployeeAction(res: ServerResponse, body: Body) {
+  const matricule = text(body.matricule).toUpperCase();
+  if (!matricule) return sendError(res, 400, 'Matricule requis.');
+  const db = adminClient();
+  const { data: employe, error: empErr } = await db
+    .from('dangote_employes')
+    .select('id, entite_id, matricule, nom, prenom, actif, qr_token')
+    .ilike('matricule', matricule)
+    .maybeSingle();
+  if (empErr || !employe) return sendError(res, 401, 'Matricule non reconnu. V?rifiez votre matricule.');
+  if (!employe.actif) return sendError(res, 403, 'Ce compte employ? est d?sactiv?. Contactez la RH.');
+
+  const username = String(employe.matricule).trim().toLowerCase();
+  const email = `${username}@${authEmailDomain()}`;
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SERVICE_ROLE_KEY || 'orestos-dangote-employee';
+  const password = createHmac('sha256', secret).update(`dangote-employee:${username}`).digest('hex').slice(0, 32);
+
+  const { passwordAuthClient } = await import('./_lib/supabaseAdmin.js');
+  const { findAuthUserByEmail } = await import('./_lib/parentAuth.js');
+  const authDb = passwordAuthClient();
+  let authUser = await findAuthUserByEmail(db, email);
+  if (!authUser) {
+    const created = await db.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { oresto: STAFF_SIGNUP_FLAG } });
+    if (!created.error && created.data?.user) authUser = { id: created.data.user.id };
+  }
+  if (!authUser) return sendError(res, 500, "Impossible d'ouvrir la session employ?. R?essayez.");
+  await db.auth.admin.updateUserById(authUser.id, { email, email_confirm: true, password, app_metadata: { oresto: STAFF_SIGNUP_FLAG } }).catch(() => undefined);
+
+  const { data: profile } = await db.from('users').select('username, role, auth_id').eq('username', username).maybeSingle();
+  if (!profile) {
+    await insertUserProfile(db, { username, role: 'employe-dangote', auth_id: authUser.id, qr_token: employe.qr_token || personalQrToken(username), entite_id: employe.entite_id }, password);
+  } else {
+    await db.from('users').update({ auth_id: authUser.id, role: 'employe-dangote', entite_id: employe.entite_id }).eq('username', username);
+  }
+
+  const { data, error } = await authDb.auth.signInWithPassword({ email, password });
+  if (error || !data?.session) return sendError(res, 500, 'Connexion impossible pour le moment. R?essayez.');
+  return sendJson(res, 200, { ok: true, accessToken: data.session.access_token, refreshToken: data.session.refresh_token, username, role: 'employe-dangote' });
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   if (req.method === 'OPTIONS') return handlePreflight(req, res);
   if (req.method !== 'POST') return methodNotAllowed(req, res, ['POST']);
-
-  const caller = await requireRole(req, res, DANGOTE_STAFF);
-  if (!caller) return;
 
   let body: Body;
   try {
@@ -1180,6 +1217,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   const action = text(body.action);
   if (!action) return sendError(res, 400, 'Action obligatoire.');
+
+  if (action === 'login-employee') return await loginEmployeeAction(res, body);
+
+  const caller = await requireRole(req, res, DANGOTE_STAFF);
+  if (!caller) return;
 
   const db = adminClient();
   const scope = await ensureStaffEntity(db, caller, body);
