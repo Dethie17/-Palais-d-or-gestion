@@ -6,6 +6,7 @@ export interface QrEmployeeCardData {
   prenom: string;
   telephone?: string | null;
   photo_url?: string | null;
+  qr_token?: string | null;
 }
 
 interface QrEmployeeCardProps {
@@ -15,7 +16,7 @@ interface QrEmployeeCardProps {
 
 /**
  * Carte employé premium : photo optionnelle, identité, matricule et QR.
- * Le QR encode le matricule, accepté par le scanner du superviseur.
+ * Le QR encode le token QR unique (ou le matricule en repli), accepté par le scanner.
  */
 export const QrEmployeeCard = ({ employe, compact = false }: QrEmployeeCardProps) => {
   const fullName = `${employe.prenom} ${employe.nom}`.trim();
@@ -47,7 +48,7 @@ export const QrEmployeeCard = ({ employe, compact = false }: QrEmployeeCardProps
         {!compact ? (
           <div className="rounded-xl bg-white p-3 shadow-inner">
             <QRCodeSVG
-              value={employe.matricule}
+              value={(employe.qr_token || employe.matricule).trim()}
               size={180}
               bgColor="#ffffff"
               fgColor="#0f172a"

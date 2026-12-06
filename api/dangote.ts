@@ -101,6 +101,22 @@ function failDb(res: ServerResponse, error: ApiError | null): void {
   sendError(res, 500, error?.message ?? 'Erreur base de données.');
 }
 
+function qrTokenForMatricule(matricule: string, username = ''): string {
+  const base = `DANGOTE|${matricule.trim().toUpperCase()}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < base.length; i++) {
+    const c = base.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619);
+    h2 = Math.imul(h2 + c, 31);
+  }
+  const n = (Math.abs(h1) * 31 + Math.abs(h2)) % (36 ** 8);
+  const suffix = n.toString(36).toUpperCase().padStart(6, '0');
+  const cleanMat = matricule.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32) || 'EMP';
+  // format lisible + unique; le scanner accepte qr_token OU matricule
+  void username;
+  return `DGT-${cleanMat}-${suffix}`;
+}
 function newQrToken(): string {
   return `DGT-${randomBytes(8).toString('hex').toUpperCase()}`;
 }
@@ -644,7 +660,8 @@ async function createEmployee(
   }
 
   const matricule = text(body.matricule) || username || `EMP-${Date.now().toString(36).toUpperCase()}`;
-  const qrToken = hasAccount ? personalQrToken(username) : newQrToken();
+  // QR déterministe par matricule (stable, unique, sans collision entre imports/recréations).
+  const qrToken = qrTokenForMatricule(matricule, hasAccount ? username : '');
 
   let authUserId: string | null = null;
   if (hasAccount) {

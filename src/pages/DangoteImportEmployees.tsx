@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from 'react';
 import { Download, FileUp, Loader2, Users } from 'lucide-react';
+import readXlsxFile from 'read-excel-file';
 import { useAuth } from '@/context/AuthContext';
 import {
   DangoteImportRow,
@@ -15,32 +16,63 @@ interface DangoteImportEmployeesProps {
   onNavigate?: (page: string) => void;
 }
 
+function normHeader(v: string): string {
+  return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_');
+}
+
+function splitName(full: string): { nom: string; prenom: string } {
+  const parts = full.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return { nom: parts[0] ?? '', prenom: '' };
+  return { prenom: parts.slice(0, -1).join(' '), nom: parts[parts.length - 1] };
+}
+
+function rowsFromGrid(grid: string[][]): DangoteImportRow[] {
+  if (grid.length < 2) return [];
+  const header = grid[0].map(normHeader);
+  const idx = (...names: string[]) => header.findIndex((h) => names.includes(h));
+  const iMat = idx('matricule', 'personnel_no', 'personnel_no_', 'no_personnel', 'id', 'sn_matricule');
+  const iNom = idx('nom', 'last_name', 'surname');
+  const iPrenom = idx('prenom', 'first_name', 'prenoms');
+  const iName = idx('name', 'nom_complet', 'full_name', 'employe', 'employee');
+  const iTel = idx('telephone', 'phone', 'tel', 'mobile');
+  const iPhoto = idx('photo_url', 'image_url', 'photo');
+  if (iMat < 0 || (iNom < 0 && iName < 0)) return [];
+
+  const out: DangoteImportRow[] = [];
+  const seen = new Set<string>();
+  for (const raw of grid.slice(1)) {
+    const cell = (i: number) => (i >= 0 ? String(raw[i] ?? '').trim() : '');
+    const matricule = cell(iMat);
+    if (!matricule || /^sn$/i.test(matricule)) continue;
+    if (seen.has(matricule)) continue;
+    seen.add(matricule);
+    let nom = cell(iNom);
+    let prenom = cell(iPrenom);
+    if (!nom && iName >= 0) {
+      const sp = splitName(cell(iName));
+      nom = sp.nom; prenom = sp.prenom;
+    }
+    if (!nom && !prenom) continue;
+    if (!prenom) prenom = nom; // ensure required field
+    out.push({
+      matricule,
+      nom,
+      prenom,
+      telephone: cell(iTel) || undefined,
+      photo_url: cell(iPhoto) || undefined,
+    });
+  }
+  return out;
+}
+
 function parseCsv(text: string): DangoteImportRow[] {
   const normalized = text.replace(/^\uFEFF/, '').trim();
   if (!normalized) return [];
-
   const lines = normalized.split(/\r?\n/).filter((line) => line.trim().length > 0);
   if (lines.length < 2) return [];
-
   const delimiter = lines[0].includes(';') ? ';' : ',';
-  const header = lines[0]
-    .split(delimiter)
-    .map((column) => column.trim().toLowerCase().replace(/^"|"$/g, ''));
-
-  return lines.slice(1).map((line) => {
-    const values = line.split(delimiter).map((value) => value.trim().replace(/^"|"$/g, ''));
-    const row: Record<string, string> = {};
-    header.forEach((column, index) => {
-      row[column] = values[index] ?? '';
-    });
-    return {
-      matricule: row.matricule ?? '',
-      nom: row.nom ?? '',
-      prenom: row.prenom ?? '',
-      telephone: row.telephone ?? '',
-      photo_url: row.photo_url ?? row.image_url ?? '',
-    };
-  });
+  const grid = lines.map((line) => line.split(delimiter).map((value) => value.trim().replace(/^"|"$/g, '')));
+  return rowsFromGrid(grid);
 }
 
 export const DangoteImportEmployees = ({ entiteId, onNavigate }: DangoteImportEmployeesProps) => {
@@ -54,21 +86,34 @@ export const DangoteImportEmployees = ({ entiteId, onNavigate }: DangoteImportEm
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<DangoteImportSummary | null>(null);
 
+  const applyRows = (parsed: DangoteImportRow[]) => {
+    setRows(parsed);
+    setSummary(null);
+    setError(parsed.length === 0 ? 'Aucune ligne valide détectée. Vérifiez les colonnes (matricule, nom/prénom ou name).' : null);
+  };
+
   const applyCsv = (text: string) => {
     setCsvText(text);
-    setRows(parseCsv(text));
-    setSummary(null);
-    setError(null);
+    applyRows(parseCsv(text));
   };
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     setFileName(file.name);
+    setError(null);
     try {
-      applyCsv(await file.text());
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.ods') || lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+        const raw = await readXlsxFile(file);
+        const grid = raw.map((row) => row.map((cell) => (cell == null ? '' : String(cell).trim())));
+        setCsvText('');
+        applyRows(rowsFromGrid(grid));
+      } else {
+        applyCsv(await file.text());
+      }
     } catch {
-      setError('Impossible de lire ce fichier.');
+      setError('Impossible de lire ce fichier. Formats acceptés : .ods, .xlsx, .csv.');
     }
   };
 
@@ -112,7 +157,7 @@ export const DangoteImportEmployees = ({ entiteId, onNavigate }: DangoteImportEm
       <DangotePageHeader
         eyebrow="Direction du Capital Humain"
         title="Import des employés"
-        description="Chargez un fichier CSV, vérifiez les cartes QR puis importez dans le registre Dangote."
+        description="Chargez un fichier (.ods, .xlsx ou .csv), vérifiez les cartes puis importez. Chaque employé reçoit un QR code unique (sans doublon)."
         icon={<Users className="h-5 w-5" />}
         actions={
           <>
@@ -158,12 +203,12 @@ export const DangoteImportEmployees = ({ entiteId, onNavigate }: DangoteImportEm
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <Panel title="Fichier CSV" description="Colonnes attendues : matricule, nom, prenom, telephone, photo_url (optionnelle).">
+        <Panel title="Fichier employés" description="Formats : .ods / .xlsx / .csv. Colonnes reconnues : matricule (ou Personnel No.), nom & prénom (ou Name), téléphone, photo_url (optionnelle).">
           <div className="space-y-4">
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white/70 px-4 py-8 text-sm font-semibold text-slate-600 transition hover:border-emerald-400 hover:bg-emerald-50/60">
               <FileUp className="h-5 w-5 text-emerald-700" />
-              {fileName ?? 'Choisir un fichier CSV'}
-              <input type="file" accept=".csv,text/csv" className="hidden" onChange={(event) => void handleFileChange(event)} />
+              {fileName ?? 'Choisir un fichier (.ods, .xlsx, .csv)'}
+              <input type="file" accept=".csv,text/csv,.ods,.xlsx,.xls,application/vnd.oasis.opendocument.spreadsheet,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(event) => void handleFileChange(event)} />
             </label>
 
             <div>
@@ -183,7 +228,7 @@ export const DangoteImportEmployees = ({ entiteId, onNavigate }: DangoteImportEm
             <div className="rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-500">
               {rows.length === 0
                 ? 'Aucune ligne détectée.'
-                : `${rows.length} ligne(s) détectée(s). Les matricules déjà présents seront ignorés.`}
+                : `${rows.length} employé(s) détecté(s) (doublons matricule retirés). Les matricules déjà présents en base seront ignorés, QR unique conservé.`}
             </div>
           </div>
         </Panel>
