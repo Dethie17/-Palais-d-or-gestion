@@ -4,6 +4,7 @@ import { useResto } from '@/context/RestoContext';
 import { getRoleDef } from '@/lib/roleTasks';
 import { peutSupprimerParent } from '@/lib/permissions';
 import { isHebdoFormula } from '@/lib/formulas';
+import { formatDateJJMMAAAA } from '@/lib/paiementsHistorique';
 import type { Subscription, SubscriptionStatus } from '@/types/menu';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -73,6 +74,20 @@ const UsersPage = () => {
 
   const activeSubOf = (username: string) =>
     visiblesOf(username).find((s) => s.status === 'active');
+
+  const creationDateOf = (username: string): string | undefined => {
+    const prof = parentProfiles.find((p) => p.parentUsername === username);
+    const fromProf = prof?.createdAt || prof?.updatedAt;
+    if (fromProf) return fromProf;
+    const kids = myChildren(username);
+    return kids.map((k) => k.createdAt).filter((x): x is string => Boolean(x)).sort()[0];
+  };
+
+  const planOf = (username: string): 'Premium' | 'Paro' | null => {
+    const active = activeSubOf(username);
+    if (!active) return null;
+    return active.formulaId === 'F3' ? 'Premium' : 'Paro';
+  };
 
   const mealsOf = (username: string) =>
     visiblesOf(username).filter((s) => s.status === 'active')
@@ -190,6 +205,8 @@ const UsersPage = () => {
                 <tr>
                   <th className="px-4 py-3 text-left font-black">Parent</th>
                   <th className="px-4 py-3 text-left font-black">Identifiant</th>
+                  <th className="px-4 py-3 text-left font-black">Créé le</th>
+                  <th className="px-4 py-3 text-left font-black">Plan</th>
                   <th className="px-4 py-3 text-left font-black">Enfants</th>
                   <th className="px-4 py-3 text-left font-black">Abonnement</th>
                   <th className="px-4 py-3 text-right font-black">Repas</th>
@@ -242,6 +259,16 @@ const UsersPage = () => {
                         {prof?.phone && phoneUsername && (
                           <span className="block text-[11px] text-slate-400 tabular-nums">fiche : {formatPhone(prof.phone)}</span>
                         )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 tabular-nums whitespace-nowrap">
+                        {formatDateJJMMAAAA(creationDateOf(c))}
+                      </td>
+                      <td className="px-4 py-3">
+                        {(() => { const plan = planOf(c); return plan ? (
+                          <span className={`inline-flex items-center text-[11px] font-black px-2 py-0.5 rounded-full ${plan === 'Premium' ? 'bg-violet-100 text-violet-700' : 'bg-sky-100 text-sky-700'}`}>
+                            {plan}
+                          </span>
+                        ) : <span className="text-slate-300">-</span>; })()}
                       </td>
                       <td className="px-4 py-3">
                         {kids.length === 0 ? (
