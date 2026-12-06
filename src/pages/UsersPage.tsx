@@ -85,8 +85,13 @@ const UsersPage = () => {
 
   const planOf = (username: string): 'Premium' | 'Paro' | null => {
     const active = activeSubOf(username);
-    if (!active) return null;
-    return active.formulaId === 'F3' ? 'Premium' : 'Paro';
+    if (active) return active.formulaId === 'F3' ? 'Premium' : 'Paro';
+    const kid = myChildren(username)[0];
+    if (!kid) return null;
+    const cls = (kid.className || '').toLowerCase();
+    const cycle = kid.cycle ?? (/(cm2|3e|4e|5e|6e|coll[eè]ge|lyc[eé]e|terminale|seconde|premi[eè]re|2nde|1ere|tle)/i.test(cls) ? 'college' : /(cp|ce|cm|gs|ms|ps|maternelle|primaire|ci|cours)/i.test(cls) ? 'primaire' : null);
+    if (!cycle) return null;
+    return (cycle === 'college' || cycle === 'lycee') ? 'Premium' : 'Paro';
   };
 
   const mealsOf = (username: string) =>
