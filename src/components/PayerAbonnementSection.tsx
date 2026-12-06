@@ -68,28 +68,13 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
     return etatMoisPourAbonnements(subsOfChildren, paidSubIds, disponibles);
   }, [subsOfChildren, paidSubIds]);
 
-  // Paiement dans l'ordre : impossible de payer un mois si un mois précédent est impayé.
-  const premierMoisDu = useMemo(() => months.find((m) => m.etat !== 'paye')?.cle ?? null, [months]);
-
   useEffect(() => {
     setSelected((prev) => {
       const libres = new Set(months.filter((m) => m.etat === 'libre').map((m) => m.cle));
-      let next = prev.filter((k) => libres.has(k)).sort();
-      if (!premierMoisDu) return [];
-      // garder uniquement une suite contiguë à partir du premier mois dû
-      const out = [];
-      let expected = premierMoisDu;
-      for (const k of next) {
-        if (k !== expected) break;
-        out.push(k);
-        const [y, mo] = k.split('-').map(Number);
-        const d = new Date(Date.UTC(y, mo, 1));
-        expected = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-      }
-      return out;
+      return prev.filter((k) => libres.has(k)).sort();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [childIds.join(','), months.map((m) => `${m.cle}:${m.etat}`).join(','), premierMoisDu]);
+  }, [childIds.join(','), months.map((m) => `${m.cle}:${m.etat}`).join(',')]);
 
   const total = selectedChildren.reduce((sum, child) => {
     const formula = aboOfChild.get(child.id);
@@ -97,22 +82,14 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
   }, 0) * selected.length;
   const consecutif = selectionConsecutive(selected);
 
-  const peutChoisir = (cle: MoisCle) => {
-    if (!premierMoisDu) return false;
+  const peutChoisir = (cle: MoisCle): boolean => {
     const m = months.find((x) => x.cle === cle);
-    if (!m || m.etat !== 'libre') return false;
-    if (cle < premierMoisDu) return false;
-    if (cle === premierMoisDu) return true;
-    if (selected.includes(cle)) return true;
-    const [y, mo] = cle.split('-').map(Number);
-    const prevDate = new Date(Date.UTC(y, mo - 2, 1));
-    const prev = `${prevDate.getUTCFullYear()}-${String(prevDate.getUTCMonth() + 1).padStart(2, '0')}` as MoisCle;
-    return selected.includes(prev);
+    return !!m && m.etat === 'libre';
   };
 
   const toggleMois = (cle: MoisCle) => {
     if (selected.includes(cle)) {
-      setSelected((prev) => prev.filter((k) => k < cle).sort());
+      setSelected((prev) => prev.filter((k) => k !== cle).sort());
       return;
     }
     if (!peutChoisir(cle)) return;
@@ -145,10 +122,6 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
     }
     if (!consecutif) {
       setError('Les mois sélectionnés doivent être consécutifs (paiement par tranches mensuelles).');
-      return;
-    }
-    if (premierMoisDu && selected[0] !== premierMoisDu) {
-      setError(`Réglez d'abord ${labelMois(premierMoisDu)} avant les mois suivants.`);
       return;
     }
     if (!isValidSnPhone(phone)) {
@@ -206,11 +179,10 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
 
         <div>
           <p className="text-xs font-bold text-slate-600">Mois à payer <span className="text-slate-400 font-normal">(un mois ne se paie qu’une fois)</span></p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Paiement dans l'ordre : un mois impayé doit être réglé avant les suivants.</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">Choisissez le ou les mois à régler (même si un mois précédent reste impayé).</p>
           <div className="mt-2 grid grid-cols-2 gap-2" data-testid="abo-mois-liste">
             {months.map((m) => {
               const libre = m.etat === 'libre';
-              const blocageOrdre = libre && !peutChoisir(m.cle) && !selected.includes(m.cle);
               const selectable = libre && (peutChoisir(m.cle) || selected.includes(m.cle));
               const checked = selected.includes(m.cle);
               return (
@@ -222,14 +194,14 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
                     ? 'border-slate-100 bg-slate-50 text-slate-400'
                     : m.etat === 'attente'
                       ? 'border-amber-200 bg-amber-50 text-amber-700'
-                      : checked ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : blocageOrdre ? 'border-slate-100 bg-slate-50 text-slate-400' : 'border-slate-200 bg-white text-slate-700'}`}
+                      : checked ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-700'}`}
                 >
                   <button
                     type="button"
                     onClick={() => { if (selectable) toggleMois(m.cle); }}
                     disabled={!selectable}
                     aria-pressed={checked}
-                    aria-label={m.etat === 'paye' ? `${m.label} déjà payé` : m.etat === 'attente' ? `${m.label} en attente` : blocageOrdre ? `${m.label} bloqué : réglez d'abord les mois précédents` : `Choisir ${m.label} — impayé`}
+                    aria-label={m.etat === 'paye' ? `${m.label} déjà payé` : m.etat === 'attente' ? `${m.label} en attente` : `Choisir ${m.label} — impayé`}
                     className="flex items-center gap-2 min-w-0 flex-1 text-left disabled:cursor-not-allowed"
                   >
                     <span className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 ${!selectable && !checked ? 'border-slate-200' : checked ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300'}`}>
@@ -254,8 +226,7 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
                   {libre && !checked && (
                     <span
                       data-testid={`abo-impaye-${m.cle}`}
-                      title={blocageOrdre ? "Réglez d'abord les mois précédents" : undefined}
-                      className={`text-[10px] font-black whitespace-nowrap ${blocageOrdre ? 'text-slate-400' : 'text-red-600'}`}
+                      className="text-[10px] font-black whitespace-nowrap text-red-600"
                     >
                       Impayé
                     </span>
@@ -268,11 +239,6 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
             })}
           </div>
           {notice && <p className="text-xs font-bold text-emerald-700 mt-1">{notice}</p>}
-          {premierMoisDu && months.some((m) => m.cle === premierMoisDu && m.etat === 'libre') && !selected.includes(premierMoisDu) && (
-            <p className="text-xs font-bold text-amber-700 mt-1 flex items-center gap-1">
-              <AlertTriangle className="w-3.5 h-3.5" /> Réglez d'abord {labelMois(premierMoisDu)} avant les mois suivants.
-            </p>
-          )}
           {!consecutif && (
             <p className="text-xs font-bold text-amber-700 mt-1 flex items-center gap-1">
               <AlertTriangle className="w-3.5 h-3.5" /> Les mois sélectionnés doivent être consécutifs.
