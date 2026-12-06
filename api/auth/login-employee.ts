@@ -18,7 +18,7 @@ import { createHmac } from 'node:crypto';
 interface LoginBody { matricule?: unknown; }
 
 function employeePassword(secret: string, matricule: string): string {
-  return createHmac('sha256', secret).update(dangote-employee:).digest('hex').slice(0, 32);
+  return createHmac('sha256', secret).update(`dangote-employee:${matricule}`).digest('hex').slice(0, 32);
 }
 
 function cleanMatricule(value: unknown): string {
