@@ -15,7 +15,6 @@ const ROLE_ORDER: UserRole[] = ['client', 'personnel', 'gestionnaire', 'admin'];
 
 const ENTITY_SPACES: Record<string, { label: string; roles: UserRole[]; roleLabels?: Partial<Record<UserRole, string>> }> = {
   'groupe-ism': { label: 'Groupe ISM', roles: ['client', 'personnel', 'gestionnaire', 'admin'] },
-  'groupe-dangote': { label: 'Groupe Dangote', roles: ['employe-dangote', 'superviseur-dangote', 'rh'], roleLabels: { 'employe-dangote': 'Employ?', 'superviseur-dangote': 'Superviseur', rh: 'Admin RH' } },
   'dangote': { label: 'Dangote', roles: ['rh', 'superviseur-dangote', 'employe-dangote'], roleLabels: { rh: 'Direction du Capital Humain', 'superviseur-dangote': "MIAM'S MARKETS AND FOOD", 'employe-dangote': 'Employé Dangote' } },
 };
 
@@ -74,7 +73,13 @@ const LoginPage = () => {
   const [error, setError] = useState('');
   const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
   const [selectedEntity, setSelectedEntity] = useState<'groupe-ism' | 'dangote' | null>(() => {
-    try { return (localStorage.getItem('selectedEntity') as 'groupe-ism' | 'dangote' | null) ?? null; } catch { return null; }
+    try {
+      const stored = localStorage.getItem('selectedEntity');
+      if (stored && Object.prototype.hasOwnProperty.call(ENTITY_SPACES, stored)) {
+        return stored as 'groupe-ism' | 'dangote';
+      }
+      return null;
+    } catch { return null; }
   });
   useEffect(() => { try { if (selectedEntity) localStorage.setItem('selectedEntity', selectedEntity); } catch { /* ignore */ } }, [selectedEntity]);
   // Verrouillage anti brute-force : compte à rebours live

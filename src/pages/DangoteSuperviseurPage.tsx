@@ -1078,7 +1078,7 @@ const DangoteSuperviseurPage = () => {
       <Dialog open={Boolean(historyEmployee)} onOpenChange={(open) => { if (!open) setHistoryEmployee(null); }}>
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Historique comptable ? {employeeName(historyEmployee)}</DialogTitle>
+            <DialogTitle>Historique comptable — {employeeName(historyEmployee)}</DialogTitle>
             <DialogDescription>{historyEmployee?.matricule} — {historyEmployee?.service ?? 'Sans service'} — Suivi des repas consommés et retenues salaire.</DialogDescription>
           </DialogHeader>
           {(() => {
@@ -1104,7 +1104,7 @@ const DangoteSuperviseurPage = () => {
                           <th className="px-3 py-2">Type</th>
                           <th className="px-3 py-2">Prix repas</th>
                           <th className="px-3 py-2">Subvention</th>
-                          <th className="px-3 py-2">Retenue salari?</th>
+                          <th className="px-3 py-2">Retenue salarié</th>
                           <th className="px-3 py-2">Statut</th>
                           <th className="px-3 py-2">Réf.</th>
                         </tr>
