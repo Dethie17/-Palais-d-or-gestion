@@ -183,6 +183,12 @@ const LoginPage = () => {
     setLockUntil(0);
   };
 
+  const backToEntities = () => {
+    try { localStorage.removeItem('selectedEntity'); } catch { /* ignore */ }
+    setSelectedEntity(null);
+    backToRoles();
+  };
+
   const activeRole = selectedRole ? ROLE_DEFINITIONS[selectedRole] : null;
 
   if (!selectedEntity) {
@@ -232,6 +238,13 @@ const LoginPage = () => {
         <div className="absolute -bottom-40 -right-24 w-[28rem] h-[28rem] bg-slate-600/20 rounded-full blur-3xl" />
 
         <div className="relative max-w-6xl mx-auto px-4 py-10 md:py-14">
+          <button
+            type="button"
+            onClick={backToEntities}
+            className="mb-4 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" /> Changer d'entité
+          </button>
           <div className="text-center mb-8">
             <div className="inline-flex items-center gap-3 bg-white rounded-3xl px-5 py-3 shadow-2xl">
               <OrestoLogo variant="mark" imgClassName="w-12 h-12 object-contain" />
@@ -289,12 +302,20 @@ const LoginPage = () => {
           {/* Bandeau profil */}
           <div className={`bg-gradient-to-r ${activeRole?.color ?? 'from-green-600 to-slate-600'} px-6 pt-5 pb-6 text-white relative overflow-hidden`}>
             <div className="absolute -right-10 -top-10 w-44 h-44 bg-white/10 rounded-full blur-2xl" />
-            <button
-              onClick={backToRoles}
-              className="relative text-[13px] text-white/85 hover:text-white mb-4 flex items-center gap-1.5 font-semibold transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" /> Changer de profil
-            </button>
+            <div className="relative mb-4 flex items-center justify-between gap-3">
+              <button
+                onClick={backToRoles}
+                className="text-[13px] text-white/85 hover:text-white flex items-center gap-1.5 font-semibold transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" /> Changer de profil
+              </button>
+              <button
+                onClick={backToEntities}
+                className="text-[13px] text-white/85 hover:text-white flex items-center gap-1.5 font-semibold transition-colors"
+              >
+                <Building2 className="w-4 h-4" /> Changer d'entité
+              </button>
+            </div>
             <div className="relative flex items-center gap-3">
               <span className="w-14 h-14 rounded-2xl bg-white/20 border border-white/25 shadow-lg flex items-center justify-center flex-shrink-0">
                 {activeRole && <activeRole.icon className="w-7 h-7 text-white" />}
