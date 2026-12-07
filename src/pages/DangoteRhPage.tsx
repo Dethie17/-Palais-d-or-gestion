@@ -75,6 +75,7 @@ import {
   StatCard,
   StatusBadge,
 } from '@/components/dangote/DangoteUI';
+import DangoteAccountSettings from '@/components/dangote/DangoteAccountSettings';
 import DangoteEmployeeDialog from '@/components/dangote/DangoteEmployeeDialog';
 import DangoteDepositDialog from '@/components/dangote/DangoteDepositDialog';
 import DangoteMenuDialog from '@/components/dangote/DangoteMenuDialog';
@@ -466,28 +467,12 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
       <DangotePageHeader
         eyebrow="Direction du Capital Humain"
         title={parametres?.nom_restaurant ?? "MIAM'S Dangote"}
-        description="Pilotez les employés, les menus, les repas et les rapports de restauration."
         icon={<ShieldCheck className="h-5 w-5" />}
         actions={
-          <>
-            <button className={secondaryButtonClass} onClick={() => void load(true)} disabled={refreshing}>
-              {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              Actualiser
-            </button>
-            {onNavigate && (
-              <button className={secondaryButtonClass} onClick={() => onNavigate('dangote-budget-recharge')}>
-                <Wallet className="h-4 w-4" /> Recharge budget
-              </button>
-            )}
-            {onNavigate && (
-              <button className={secondaryButtonClass} onClick={() => onNavigate('dangote-import-employes')}>
-                <Users className="h-4 w-4" /> Importer employés
-              </button>
-            )}
-            <button className={primaryButtonClass} onClick={() => setEmployeeEditor({ open: true, employe: null })}>
-              <Plus className="h-4 w-4" /> Ajouter un employé
-            </button>
-          </>
+          <button className={secondaryButtonClass} onClick={() => void load(true)} disabled={refreshing}>
+            {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            Actualiser
+          </button>
         }
       />
 
@@ -497,35 +482,11 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
         <SchemaBanner message="Exécutez supabase-dangote-pro.sql dans Supabase pour activer toutes les fonctions Pro." />
       ) : null}
 
-      {budgetLow ? (
-        <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 to-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-              <Wallet className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="text-sm font-black text-amber-900">Budget cantine à surveiller</p>
-              <p className="text-xs text-amber-700">
-                Solde disponible : {formatMoney(budgetSolde, devise)}
-                {budgetSeuil > 0 ? ` · seuil d’alerte ${formatMoney(budgetSeuil, devise)}` : ''}. Rechargez pour garantir les subventions.
-              </p>
-            </div>
-          </div>
-          {onNavigate ? (
-            <button className={primaryButtonClass} onClick={() => onNavigate('dangote-budget-recharge')}>
-              <Wallet className="h-4 w-4" /> Recharger le budget
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-slate-100 p-1">
           <TabsTrigger value="apercu" className="gap-1.5"><LayoutDashboard className="h-4 w-4" /> Vue d’ensemble</TabsTrigger>
           <TabsTrigger value="employes" className="gap-1.5"><Users className="h-4 w-4" /> Employés</TabsTrigger>
-          <TabsTrigger value="menus" className="gap-1.5"><UtensilsCrossed className="h-4 w-4" /> Menus &amp; catalogue</TabsTrigger>
-
-          <TabsTrigger value="paiements" className="gap-1.5"><Wallet className="h-4 w-4" /> Paiements SycaPay</TabsTrigger>
+          <TabsTrigger value="paiements" className="gap-1.5"><Wallet className="h-4 w-4" /> Subvention</TabsTrigger>
           <TabsTrigger value="rapports" className="gap-1.5"><BarChart3 className="h-4 w-4" /> Rapports</TabsTrigger>
           <TabsTrigger value="parametres" className="gap-1.5"><Settings className="h-4 w-4" /> Paramètres</TabsTrigger>
         </TabsList>
@@ -585,9 +546,6 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
                 <button className={primaryButtonClass} onClick={() => setEmployeeEditor({ open: true, employe: null })}>
                   <Plus className="h-4 w-4" /> Ajouter un employé
                 </button>
-                <button className={secondaryButtonClass} onClick={() => { setTab('menus'); setMenuDate(todayIso()); }}>
-                  <UtensilsCrossed className="h-4 w-4" /> Composer le menu du jour
-                </button>
                 {onNavigate ? (
                   <button className={secondaryButtonClass} onClick={() => onNavigate('dangote-budget-recharge')}>
                     <Wallet className="h-4 w-4" /> Recharger le budget
@@ -599,26 +557,6 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
                   </button>
                 ) : null}
               </div>
-            </Panel>
-          </div>
-
-          <div className="grid gap-4 xl:grid-cols-2">
-            <Panel title="Alertes stock" description="Plats au niveau ou sous le seuil d’alerte.">
-              {lowStock.length === 0 ? (
-                <EmptyState title="Aucune alerte stock" description="Tous les plats suivis sont au-dessus de leur seuil." />
-              ) : (
-                <div className="space-y-2">
-                  {lowStock.map((plat) => (
-                    <div key={plat.id} className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
-                      <div>
-                        <p className="text-sm font-bold text-amber-900">{plat.nom}</p>
-                        <p className="text-xs text-amber-700">Seuil : {plat.stock_alerte}</p>
-                      </div>
-                      <StatusBadge tone="amber">{plat.stock_quantite} restant(s)</StatusBadge>
-                    </div>
-                  ))}
-                </div>
-              )}
             </Panel>
           </div>
 
@@ -765,92 +703,10 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
           </Panel>
         </TabsContent>
 
-        <TabsContent value="menus" className="space-y-4">
-          <Panel
-            title="Menus du jour"
-            description="Composez les menus standard et premium servis au comptoir."
-            actions={
-              <div className="flex flex-wrap items-end gap-2">
-                <button className={secondaryButtonClass} onClick={() => setMenuDate(shiftDate(menuDate, -1))} type="button">
-                  Précédent
-                </button>
-                <Field label="Date">
-                  <input type="date" className={`${inputClass} w-40`} value={menuDate} onChange={(event) => setMenuDate(event.target.value)} />
-                </Field>
-                <button className={secondaryButtonClass} onClick={() => setMenuDate(shiftDate(menuDate, 1))} type="button">
-                  Suivant
-                </button>
-                <button className={secondaryButtonClass} onClick={() => setMenuDate(todayIso())} type="button">
-                  Aujourd’hui
-                </button>
-                <button className={primaryButtonClass} onClick={() => openMenuEditor('standard')}>
-                  <Plus className="h-4 w-4" /> Menu standard
-                </button>
-                <button className={primaryButtonClass} onClick={() => openMenuEditor('premium')}>
-                  <Plus className="h-4 w-4" /> Menu premium
-                </button>
-              </div>
-            }
-          >
-            <div className="grid gap-4 md:grid-cols-2">
-              {(['standard', 'premium'] as const).map((type) => {
-                const menu = menuFor(type);
-                const plats = platsForMenu(menu);
-                const active = Boolean(menu?.actif);
-                return (
-                  <div key={type} className="rounded-2xl border border-slate-200 bg-gradient-to-b from-white to-slate-50/60 p-4 shadow-sm">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">{type} · {type === 'premium' ? 'Repas supérieur' : 'Repas standard'}</p>
-                        <p className="mt-0.5 truncate text-base font-black text-slate-900">{menu?.titre ?? `Menu ${type}`}</p>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          {menu ? formatMoney(menu.prix, devise) : `Prix par défaut : ${formatMoney(type === 'premium' ? parametres?.prix_premium ?? 2300 : parametres?.prix_standard ?? 1400, devise)}`}
-                        </p>
-                      </div>
-                      <StatusBadge tone={active ? 'green' : menu ? 'slate' : 'amber'}>{menu ? (active ? 'Actif' : 'Inactif') : 'Absent'}</StatusBadge>
-                    </div>
-                    <div className="mt-3 min-h-[84px] rounded-2xl border border-dashed border-slate-200 bg-white/70 p-3">
-                      {plats.length === 0 ? (
-                        <EmptyState title="Aucun plat composé" description="Ajoutez des plats du catalogue pour ce menu." />
-                      ) : (
-                        <div className="flex flex-wrap gap-2">
-                          {plats.map((plat) => (
-                            <span key={plat.id} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800">
-                              {plat.nom}
-                              <span className="font-black text-slate-900">{formatMoney(plat.prix, devise)}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button className={primaryButtonClass} onClick={() => openMenuEditor(type)}>
-                        {menu ? 'Modifier le menu' : 'Créer le menu'}
-                      </button>
-                      {menu ? (
-                        <button className={dangerButtonClass} onClick={() => deleteMenu(menu)}>
-                          Supprimer
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </Panel>
-
-          <DangoteCataloguePanel
-            entiteId={entiteId}
-            categories={dashboard?.categories ?? []}
-            plats={dashboard?.plats ?? []}
-            onChanged={() => void load(true)}
-          />
-        </TabsContent>
-
         <TabsContent value="paiements" className="space-y-4">
           <Panel
-            title="Recharges SycaPay"
-            description="Les dépôts passent exclusivement par SycaPay et sont crédités après confirmation."
+            title="Subvention cantine"
+            description="Les crédits de subvention passent par SycaPay et sont crédités après confirmation."
             actions={<button className={primaryButtonClass} onClick={() => setDepositOpen(true)}><Plus className="h-4 w-4" /> Nouvelle recharge</button>}
           >
             {(dashboard?.paiements ?? []).length === 0 ? (
@@ -1094,77 +950,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
         </TabsContent>
 
         <TabsContent value="parametres" className="space-y-4">
-          <Panel title="Paramètres du restaurant" description="Prix, quotas et horaires du service.">
-            <form onSubmit={saveSettings} className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <Field label="Nom du restaurant">
-                  <input className={inputClass} value={settingsForm.nomRestaurant} onChange={(event) => setSettingsForm((current) => ({ ...current, nomRestaurant: event.target.value }))} required />
-                </Field>
-                <Field label="Devise">
-                  <input className={inputClass} value={settingsForm.devise} onChange={(event) => setSettingsForm((current) => ({ ...current, devise: event.target.value }))} required />
-                </Field>
-                <Field label="Heure d’ouverture">
-                  <input type="time" className={inputClass} value={settingsForm.heureOuverture} onChange={(event) => setSettingsForm((current) => ({ ...current, heureOuverture: event.target.value }))} />
-                </Field>
-                <Field label="Heure de fermeture">
-                  <input type="time" className={inputClass} value={settingsForm.heureFermeture} onChange={(event) => setSettingsForm((current) => ({ ...current, heureFermeture: event.target.value }))} />
-                </Field>
-                <Field label="Prix standard (FCFA)">
-                  <input type="number" min={0} className={inputClass} value={settingsForm.prixStandard} onChange={(event) => setSettingsForm((current) => ({ ...current, prixStandard: event.target.value }))} />
-                </Field>
-                <Field label="Prix premium (FCFA)">
-                  <input type="number" min={0} className={inputClass} value={settingsForm.prixPremium} onChange={(event) => setSettingsForm((current) => ({ ...current, prixPremium: event.target.value }))} />
-                </Field>
-                <Field label="Subvention journalière (FCFA)">
-                  <input type="number" min={0} className={inputClass} value={settingsForm.subventionJour} onChange={(event) => setSettingsForm((current) => ({ ...current, subventionJour: event.target.value }))} />
-                </Field>
-                <Field label="Valeur du ticket (FCFA)">
-                  <input type="number" min={0} className={inputClass} value={settingsForm.valeurTicket} onChange={(event) => setSettingsForm((current) => ({ ...current, valeurTicket: event.target.value }))} />
-                </Field>
-                <Field label="Tickets par talon">
-                  <input type="number" min={1} className={inputClass} value={settingsForm.ticketsParTalon} onChange={(event) => setSettingsForm((current) => ({ ...current, ticketsParTalon: event.target.value }))} />
-                </Field>
-                <Field label="Repas subventionnés / jour">
-                  <input type="number" min={1} className={inputClass} value={settingsForm.quotaRepasJour} onChange={(event) => setSettingsForm((current) => ({ ...current, quotaRepasJour: event.target.value }))} />
-                </Field>
-                <Field label="Repas subventionnés / mois">
-                  <input type="number" min={1} className={inputClass} value={settingsForm.quotaRepasMois} onChange={(event) => setSettingsForm((current) => ({ ...current, quotaRepasMois: event.target.value }))} />
-                </Field>
-              </div>
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-700">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-green-700 focus:ring-green-600"
-                  checked={settingsForm.autoSubvention}
-                  onChange={(event) => setSettingsForm((current) => ({ ...current, autoSubvention: event.target.checked }))}
-                />
-                  Appliquer automatiquement la subvention dans la limite des quotas
-              </label>
-              <div className="flex justify-end">
-                <button type="submit" className={primaryButtonClass} disabled={savingSettings}>
-                  {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  Enregistrer les paramètres
-                </button>
-              </div>
-            </form>
-          </Panel>
-
-          <Panel title="État du module" description="Vérifications rapides avant la mise en production.">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-2 text-sm">
-                <CheckCircle2 className={`h-4 w-4 ${dashboard?.schemaReady ? 'text-emerald-600' : 'text-amber-600'}`} />
-                Schéma Pro : {dashboard?.schemaReady ? 'installé' : 'à installer'}
-              </div>
-              <div className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-2 text-sm">
-                <CheckCircle2 className={`h-4 w-4 ${parametres ? 'text-emerald-600' : 'text-amber-600'}`} />
-                Paramètres : {parametres ? 'configurés' : 'manquants'}
-              </div>
-              <div className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-2 text-sm">
-                <CheckCircle2 className={`h-4 w-4 ${employes.length > 0 ? 'text-emerald-600' : 'text-slate-400'}`} />
-                Employés : {employes.length}
-              </div>
-            </div>
-          </Panel>
+          <DangoteAccountSettings />
         </TabsContent>
       </Tabs>
 

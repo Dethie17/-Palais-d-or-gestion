@@ -13,7 +13,11 @@ interface Call {
   args: Record<string, unknown>;
 }
 
-function mockClient(payment: Record<string, unknown> | null, outcomes: Record<string, string>): Call[] {
+function mockClient(
+  payment: Record<string, unknown> | null,
+  outcomes: Record<string, string>,
+  group: Record<string, unknown> | null = null,
+): Call[] {
   const calls: Call[] = [];
 
   vi.resetModules();
@@ -22,9 +26,7 @@ function mockClient(payment: Record<string, unknown> | null, outcomes: Record<st
     adminClient: () => ({
       rpc: (fn: string, args: Record<string, unknown>) => {
         calls.push({ fn, args });
-        const outcome = fn === 'oresto_settle_payment_group'
-          ? 'unknown'
-          : outcomes[fn] ?? 'unknown';
+        const outcome = outcomes[fn] ?? 'unknown';
         return Promise.resolve({
           data: {
             outcome,
@@ -44,7 +46,14 @@ function mockClient(payment: Record<string, unknown> | null, outcomes: Record<st
         builder.order = chain;
         builder.update = chain;
         builder.maybeSingle = () =>
-          Promise.resolve({ data: table === 'oresto_payments' ? payment : null, error: null });
+          Promise.resolve({
+            data: table === 'oresto_payments'
+              ? payment
+              : table === 'oresto_payment_groups'
+                ? group
+                : null,
+            error: null,
+          });
         builder.then = (cb: (v: unknown) => unknown) =>
           Promise.resolve({ data: [], error: null }).then(cb);
         return builder;
@@ -94,5 +103,25 @@ describe('Aiguillage du règlement vers la bonne table', () => {
     const payment = calls.find((c) => c.fn === 'oresto_settle_payment');
     expect(payment?.args.p_event_id).toBe('evt-pay');
     expect(calls.some((c) => c.fn === 'oresto_settle_topup')).toBe(false);
+    expect(calls.some((c) => c.fn === 'oresto_settle_payment_group')).toBe(false);
+  });
+
+  it('utilise la fonction de groupe quand un groupe multi-enfants est persisté', async () => {
+    const calls = mockClient(
+      { id: 'p1', reference: 'PAY-GRP' },
+      { oresto_settle_payment_group: 'settled' },
+      { payment_reference: 'PAY-GRP' },
+    );
+    const { settle } = await import('../../api/_lib/settle');
+
+    const out = await settle({
+      reference: 'PAY-GRP',
+      tag: 'SUCCESS',
+      finalized: true,
+    });
+
+    expect(out.outcome).toBe('settled');
+    expect(calls.some((c) => c.fn === 'oresto_settle_payment_group')).toBe(true);
+    expect(calls.some((c) => c.fn === 'oresto_settle_payment')).toBe(false);
   });
 });

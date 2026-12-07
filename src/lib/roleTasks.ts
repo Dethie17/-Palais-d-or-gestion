@@ -142,12 +142,12 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleDefinition> = {
   },
   'superviseur-dangote': {
     role: 'superviseur-dangote',
-    title: 'Superviseur MIAM\'S',
+    title: "MIAM'S MARKETS AND FOOD",
     icon: UtensilsCrossed,
-    mission: 'Espace Superviseur MIAM\'S Dangote.',
+    mission: "Espace MIAM'S MARKETS AND FOOD.",
     color: 'from-emerald-700 to-emerald-600',
     tasks: [
-      { label: 'Espace Superviseur', page: 'dangote-superviseur', detail: 'Caisse et repas du jour' },
+      { label: "MIAM'S MARKETS AND FOOD", page: 'dangote-superviseur', detail: 'Caisse et repas du jour' },
     ],
     forbidden: [],
     kpis: ['Repas servis', 'Crédit restant'],

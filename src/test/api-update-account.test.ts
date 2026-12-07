@@ -156,7 +156,7 @@ beforeEach(() => {
   dbState.signIns = [];
 });
 
-describe('Auto-gestion du compte ISM', () => {
+describe('Auto-gestion du compte (ISM, RH et superviseur)', () => {
   it('change le mot de passe après vérification du mot de passe actuel', async () => {
     const { default: handler } = await import('../../api/auth/create-user');
     const { res, state } = fakeRes();
@@ -250,11 +250,11 @@ describe('Auto-gestion du compte ISM', () => {
     expect(dbState.updates).toHaveLength(0);
   });
 
-  it('refuse un rôle non admin', async () => {
+  it('refuse un rôle non autorisé', async () => {
     authState.caller = {
       userId: 'u2',
-      username: 'rh-dangote',
-      role: 'rh',
+      username: 'employe-dangote',
+      role: 'employe-dangote',
       establishmentId: null,
     };
     const { default: handler } = await import('../../api/auth/create-user');
@@ -264,5 +264,22 @@ describe('Auto-gestion du compte ISM', () => {
 
     expect(state.status).toBe(403);
     expect(dbState.signIns).toHaveLength(0);
+  });
+
+  it.each(['rh', 'superviseur-dangote'] as const)('autorise %s à modifier son propre compte', async (role) => {
+    authState.caller = {
+      userId: 'u2',
+      username: 'compte-dangote',
+      role,
+      establishmentId: null,
+    };
+    dbState.authUser = { email: 'compte-dangote@oresto-sn.com' };
+    const { default: handler } = await import('../../api/auth/create-user');
+    const { res, state } = fakeRes();
+
+    await handler(fakeReq({ currentPassword: 'ancien123', newPassword: 'nouveau123' }), res);
+
+    expect(state.status).toBe(200);
+    expect(dbState.authUpdates).toEqual([{ id: 'u2', attrs: { password: 'nouveau123' } }]);
   });
 });

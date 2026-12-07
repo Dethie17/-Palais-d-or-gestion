@@ -11,7 +11,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { adminClient, isMissingFunction } from './_lib/supabaseAdmin.js';
 import { requireRole, type AppRole, type Caller } from './_lib/session.js';
@@ -48,6 +48,7 @@ import {
   sendError,
   sendJson,
 } from './_lib/http.js';
+import { enforceIpRateLimit, enforceKeyRateLimit } from './_lib/rateLimit.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -55,6 +56,23 @@ const DANGOTE_STAFF: AppRole[] = ['admin', 'rh', 'superviseur-dangote'];
 const DANGOTE_RH: AppRole[] = ['admin', 'rh'];
 
 type Body = Record<string, unknown>;
+
+interface EmployeeRow {
+  id: string;
+  entite_id: string;
+  matricule: string;
+  nom: string;
+  prenom: string;
+  poste?: string | null;
+  service?: string | null;
+  actif: boolean;
+  qr_token?: string | null;
+  pin_hash?: string | null;
+  pin_must_change?: boolean | null;
+  pin_failed_count?: number | null;
+  pin_locked_until?: string | null;
+}
+
 
 interface ApiError extends Error {
   code?: string;
@@ -100,6 +118,23 @@ function failDb(res: ServerResponse, error: ApiError | null): void {
   if (schemaMissing(error)) return failSchema(res);
   sendError(res, 500, error?.message ?? 'Erreur base de données.');
 }
+
+
+function employeePinSecret(): string {
+  return (process.env.DANGOTE_PIN_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SERVICE_ROLE_KEY || 'orestos-dangote-pin').trim();
+}
+function hashEmployeePin(entiteId: string, matricule: string, pin: string): string {
+  return createHmac('sha256', employeePinSecret()).update(`dangote-pin:${entiteId}:${matricule.toLowerCase()}:${pin}`).digest('hex');
+}
+function safeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+function generatePin(): string { return String(randomInt(100000, 1000000)); }
+function cleanPin(value: unknown): string { return typeof value === 'string' ? value.trim().replace(/\s+/g, '') : ''; }
+function normalizeMatricule(value: unknown): string { return text(value).toUpperCase(); }
 
 function qrTokenForMatricule(matricule: string, username = ''): string {
   const base = `DANGOTE|${matricule.trim().toUpperCase()}`;
@@ -781,6 +816,75 @@ async function updateEmployee(
   return sendJson(res, 200, { ok: true, employe: data });
 }
 
+async function revokeEmployeeSession(db: SupabaseClient, matricule: string): Promise<void> {
+  try {
+    const { data } = await db.from('users').select('auth_id').eq('username', matricule.toLowerCase()).maybeSingle();
+    const authId = (data as { auth_id?: string | null } | null)?.auth_id;
+    if (authId) await db.auth.admin.signOut(authId).catch(() => undefined);
+  } catch { /* best effort */ }
+}
+
+async function resetEmployeePin(
+  db: SupabaseClient,
+  res: ServerResponse,
+  caller: Caller,
+  entiteId: string,
+  body: Body,
+): Promise<void> {
+  const id = text(body.id);
+  if (!id) return sendError(res, 400, 'Employé obligatoire.');
+  const { data: employe, error } = await db
+    .from('dangote_employes')
+    .select('id, entite_id, matricule, nom, prenom, poste, service, actif')
+    .eq('id', id).eq('entite_id', entiteId).maybeSingle();
+  if (error) { if (schemaMissing(error)) return failSchema(res); return failDb(res, error as ApiError); }
+  if (!employe) return sendError(res, 404, 'Employé introuvable.');
+  const pin = generatePin();
+  const pinHash = hashEmployeePin(entiteId, String(employe.matricule), pin);
+  const patch = { pin_hash: pinHash, pin_must_change: true, pin_failed_count: 0, pin_locked_until: null, pin_updated_at: new Date().toISOString(), pin_updated_by: caller.username, updated_at: new Date().toISOString() };
+  const { error: upErr } = await db.from('dangote_employes').update(patch).eq('id', id).eq('entite_id', entiteId);
+  if (upErr) {
+    if (schemaMissing(upErr)) return failSchema(res);
+    const msg = (upErr as ApiError).message || '';
+      if (/pin_hash|column/i.test(msg)) return sendError(res, 400, 'Colonnes PIN absentes. Exécutez la requête SQL Supabase fournie.');
+    return failDb(res, upErr as ApiError);
+  }
+  await revokeEmployeeSession(db, String(employe.matricule));
+  await audit(db, entiteId, caller, 'employe.pin.reset', 'dangote_employe', id, { matricule: employe.matricule });
+  return sendJson(res, 200, { ok: true, pin, employe: { id: employe.id, matricule: employe.matricule, nom: employe.nom, prenom: employe.prenom, poste: (employe as unknown as EmployeeRow).poste ?? null, service: (employe as unknown as EmployeeRow).service ?? null } });
+}
+
+async function resetEmployeePinBulk(
+  db: SupabaseClient,
+  res: ServerResponse,
+  caller: Caller,
+  entiteId: string,
+): Promise<void> {
+  const { data: employes, error } = await db
+    .from('dangote_employes')
+    .select('id, entite_id, matricule, nom, prenom, poste, service, actif')
+    .eq('entite_id', entiteId)
+    .order('nom', { ascending: true });
+  if (error) { if (schemaMissing(error)) return failSchema(res); return failDb(res, error as ApiError); }
+  const list = (employes ?? []) as unknown as EmployeeRow[];
+  if (list.length === 0) return sendError(res, 400, 'Aucun employé trouvé.');
+  const results: Array<{ id:string; matricule:string; nom:string; prenom:string; poste:string|null; service:string|null; pin:string }> = [];
+  const now = new Date().toISOString();
+  for (const employe of list) {
+    const pin = generatePin();
+    const pinHash = hashEmployeePin(entiteId, String(employe.matricule), pin);
+    const { error: upErr } = await db.from('dangote_employes').update({ pin_hash: pinHash, pin_must_change: true, pin_failed_count: 0, pin_locked_until: null, pin_updated_at: now, pin_updated_by: caller.username, updated_at: now }).eq('id', employe.id).eq('entite_id', entiteId);
+    if (upErr) {
+      const msg = (upErr as ApiError).message || '';
+    if (/pin_hash|column/i.test(msg)) return sendError(res, 400, 'Colonnes PIN absentes. Exécutez la requête SQL Supabase fournie.');
+      return failDb(res, upErr as ApiError);
+    }
+    results.push({ id: employe.id, matricule: employe.matricule, nom: employe.nom, prenom: employe.prenom, poste: employe.poste ?? null, service: employe.service ?? null, pin });
+  }
+  await audit(db, entiteId, caller, 'employe.pin.reset_bulk', 'dangote_employe', null, { count: results.length });
+  return sendJson(res, 200, { ok: true, count: results.length, pins: results });
+}
+
 async function toggleEmployee(
   db: SupabaseClient,
   res: ServerResponse,
@@ -804,7 +908,10 @@ async function toggleEmployee(
     if (schemaMissing(error)) return failSchema(res);
     return failDb(res, error as ApiError);
   }
-
+  if (!actif) {
+    const matricule = (data as unknown as EmployeeRow | null)?.matricule;
+    if (typeof matricule === 'string' && matricule) await revokeEmployeeSession(db, matricule);
+  }
   await audit(db, entiteId, caller, actif ? 'employe.activer' : 'employe.desactiver', 'dangote_employe', id, { actif });
   return sendJson(res, 200, { ok: true, employe: data });
 }
@@ -1164,17 +1271,50 @@ async function generateFacture(
 // ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
-async function loginEmployeeAction(res: ServerResponse, body: Body) {
-  const matricule = text(body.matricule).toUpperCase();
+async function loginEmployeeAction(req: IncomingMessage, res: ServerResponse, body: Body) {
+  const matricule = normalizeMatricule(body.matricule);
+  const pin = cleanPin(body.pin);
   if (!matricule) return sendError(res, 400, 'Matricule requis.');
+  if (!enforceIpRateLimit(req, res, 'dangote:login-employee', 60, 5 * 60_000)) return;
+  if (!enforceKeyRateLimit(res, 'dangote:login-employee', matricule.toLowerCase(), 10, 15 * 60_000)) return;
   const db = adminClient();
-  const { data: employe, error: empErr } = await db
-    .from('dangote_employes')
-    .select('id, entite_id, matricule, nom, prenom, actif, qr_token')
-    .ilike('matricule', matricule)
-    .maybeSingle();
-  if (empErr || !employe) return sendError(res, 401, 'Matricule non reconnu. V?rifiez votre matricule.');
-  if (!employe.actif) return sendError(res, 403, 'Ce compte employ? est d?sactiv?. Contactez la RH.');
+  let employe: EmployeeRow | null = null;
+  let empErr: { message?: string } | null = null;
+  {
+    const r = await db
+      .from('dangote_employes')
+      .select('id, entite_id, matricule, nom, prenom, actif, qr_token, pin_hash, pin_must_change, pin_failed_count, pin_locked_until')
+      .ilike('matricule', matricule)
+      .maybeSingle();
+    employe = r.data; empErr = r.error;
+    if (empErr && /pin_hash|column/i.test(String(empErr.message || ''))) {
+      const r2 = await db
+        .from('dangote_employes')
+        .select('id, entite_id, matricule, nom, prenom, actif, qr_token')
+        .ilike('matricule', matricule)
+        .maybeSingle();
+      employe = r2.data; empErr = r2.error;
+    }
+  }
+  if (empErr || !employe) return sendError(res, 401, 'Matricule non reconnu. Vérifiez votre matricule.');
+  if (!employe.actif) return sendError(res, 403, 'Ce compte employé est désactivé. Contactez la RH.');
+
+  const storedPinHash = typeof employe.pin_hash === 'string' ? employe.pin_hash : '';
+  if (storedPinHash) {
+    if (!pin) return sendError(res, 400, 'Code PIN requis.');
+    if (!/^\d{4,8}$/.test(pin)) return sendError(res, 400, 'Code PIN invalide.');
+    const lockedUntil = employe.pin_locked_until ? Date.parse(String(employe.pin_locked_until)) : 0;
+    if (lockedUntil > Date.now()) return sendError(res, 429, 'Compte temporairement verrouillé. Réessayez plus tard ou contactez la RH.');
+    const expected = hashEmployeePin(String(employe.entite_id), String(employe.matricule), pin);
+    if (!safeEqualHex(expected, storedPinHash)) {
+      const failed = Number(employe.pin_failed_count ?? 0) + 1;
+      const patch: Record<string, unknown> = { pin_failed_count: failed };
+      if (failed >= 5) { patch.pin_locked_until = new Date(Date.now() + 15 * 60_000).toISOString(); patch.pin_failed_count = 0; }
+      await db.from('dangote_employes').update(patch).eq('id', employe.id);
+      return sendError(res, 401, 'Matricule ou code PIN incorrect.');
+    }
+    await db.from('dangote_employes').update({ pin_failed_count: 0, pin_locked_until: null }).eq('id', employe.id);
+  }
 
   const username = String(employe.matricule).trim().toLowerCase();
   const email = `${username}@${authEmailDomain()}`;
@@ -1189,7 +1329,7 @@ async function loginEmployeeAction(res: ServerResponse, body: Body) {
     const created = await db.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { oresto: STAFF_SIGNUP_FLAG } });
     if (!created.error && created.data?.user) authUser = { id: created.data.user.id };
   }
-  if (!authUser) return sendError(res, 500, "Impossible d'ouvrir la session employ?. R?essayez.");
+  if (!authUser) return sendError(res, 500, "Impossible d'ouvrir la session employé. Réessayez.");
   await db.auth.admin.updateUserById(authUser.id, { email, email_confirm: true, password, app_metadata: { oresto: STAFF_SIGNUP_FLAG } }).catch(() => undefined);
 
   const { data: profile } = await db.from('users').select('username, role, auth_id').eq('username', username).maybeSingle();
@@ -1200,8 +1340,8 @@ async function loginEmployeeAction(res: ServerResponse, body: Body) {
   }
 
   const { data, error } = await authDb.auth.signInWithPassword({ email, password });
-  if (error || !data?.session) return sendError(res, 500, 'Connexion impossible pour le moment. R?essayez.');
-  return sendJson(res, 200, { ok: true, accessToken: data.session.access_token, refreshToken: data.session.refresh_token, username, role: 'employe-dangote' });
+  if (error || !data?.session) return sendError(res, 500, 'Connexion impossible pour le moment. Réessayez.');
+  return sendJson(res, 200, { ok: true, accessToken: data.session.access_token, refreshToken: data.session.refresh_token, username, role: 'employe-dangote', mustChangePin: Boolean(employe.pin_must_change) });
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
@@ -1218,7 +1358,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const action = text(body.action);
   if (!action) return sendError(res, 400, 'Action obligatoire.');
 
-  if (action === 'login-employee') return await loginEmployeeAction(res, body);
+  if (action === 'login-employee') return await loginEmployeeAction(req, res, body);
 
   const caller = await requireRole(req, res, DANGOTE_STAFF);
   if (!caller) return;
@@ -1232,9 +1372,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   const rhOnly = new Set([
     'deposit.initiate', 'deposit.status', 'deposit.manual',
-    'settings.save', 'facture.generate',
-    'employee.create', 'employee.update', 'employee.toggle', 'employee.rotateQr',
-    'menu.save', 'menu.delete', 'plat.save', 'plat.delete', 'categorie.save',
+    'facture.generate',
+    'employee.create', 'employee.update', 'employee.toggle', 'employee.rotateQr', 'employee.reset-pin', 'employee.reset-pin-bulk',
   ]);
   if (rhOnly.has(action) && !DANGOTE_RH.includes(caller.role)) {
     return sendError(res, 403, 'Opération réservée à la Direction du Capital Humain.');
@@ -1264,6 +1403,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         return await toggleEmployee(db, res, caller, entiteId, body);
       case 'employee.rotateQr':
         return await rotateQr(db, res, caller, entiteId, body);
+      case 'employee.reset-pin':
+        return await resetEmployeePin(db, res, caller, entiteId, body);
+      case 'employee.reset-pin-bulk':
+        return await resetEmployeePinBulk(db, res, caller, entiteId);
       case 'menu.save':
         return await saveMenu(db, res, caller, entiteId, body);
       case 'menu.delete':

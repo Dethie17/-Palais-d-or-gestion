@@ -78,7 +78,7 @@ const DangoteQrGalleryPage = () => {
   };
 
   if (!allowed) {
-    return <div className="p-8 font-bold text-red-600">Accès réservé à la RH et au Superviseur MIAM’S.</div>;
+    return <div className="p-8 font-bold text-red-600">Accès réservé à la RH et à MIAM'S MARKETS AND FOOD.</div>;
   }
 
   if (loading) {

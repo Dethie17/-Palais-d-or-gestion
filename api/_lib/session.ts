@@ -41,6 +41,8 @@ export interface Caller {
 
 /** Rôles autorisés à administrer les comptes et la comptabilité. */
 export const ADMIN_ONLY: AppRole[] = ['admin'];
+/** Rôles autorisés à modifier leur propre identifiant et mot de passe. */
+export const UPDATE_ACCOUNT_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote'];
 /** Création de comptes : la Direction et le back-office MIAM'S Dangote. */
 export const CREATE_USER_ROLES: AppRole[] = ['admin', 'superviseur-dangote'];
 /** Rôles autorisés à valider un paiement ou servir une commande. */

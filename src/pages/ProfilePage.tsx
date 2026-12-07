@@ -15,9 +15,10 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 
 /**
  * Profil — compte de l'utilisateur connecté.
- * L'Espace ISM gère lui-même son identifiant de connexion et son mot de
- * passe (vérification du mot de passe actuel côté serveur). Les autres
- * profils disposent de la déconnexion et, pour les parents, du mot de passe.
+ * L'Espace ISM, la RH Dangote et MIAM'S MARKETS AND FOOD gèrent eux-mêmes
+ * leur identifiant de connexion et leur mot de passe (vérification du mot de
+ * passe actuel côté serveur). Les autres profils disposent de la déconnexion
+ * et, pour les parents, du mot de passe.
  */
 const ProfilePage = () => {
   const { user, logout, changePassword, changeUsername } = useAuth();
@@ -39,9 +40,9 @@ const ProfilePage = () => {
 
   if (!user) return null;
 
-  const canChangeOwnPassword = user.role === 'client' || user.role === 'admin';
-  const canChangeUsername = user.role === 'admin';
-  const minPasswordLength = user.role === 'admin' ? 8 : 6;
+  const canChangeOwnPassword = user.role === 'client' || user.role === 'admin' || user.role === 'rh' || user.role === 'superviseur-dangote';
+  const canChangeUsername = user.role === 'admin' || user.role === 'rh' || user.role === 'superviseur-dangote';
+  const minPasswordLength = user.role === 'client' ? 6 : 8;
   const RoleIcon = roleDef.icon;
 
   const closePasswordModal = () => {

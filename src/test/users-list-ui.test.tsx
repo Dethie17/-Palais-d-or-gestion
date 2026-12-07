@@ -124,7 +124,7 @@ describe('Utilisateurs — liste professionnelle', () => {
     // a été retiré : la carte prépayée et l'historique le montrent déjà).
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent?.trim());
     expect(headers).toEqual([
-      'Parent', 'Identifiant', 'Enfants', 'Abonnement', 'Repas', 'État', 'Actions',
+      'Parent', 'Identifiant', 'Créé le', 'Plan', 'Enfants', 'Abonnement', 'Repas', 'État', 'Actions',
     ]);
 
     // L'identifiant du parent EST son numéro : c'est ce qu'il communique

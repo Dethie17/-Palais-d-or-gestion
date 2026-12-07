@@ -40,7 +40,7 @@ interface SettleArgs {
   eventType?: string | null;
 }
 
-interface InferredSubscription {
+export interface InferredSubscription {
   id: string;
   status: string;
   created_at: string;
@@ -48,6 +48,62 @@ interface InferredSubscription {
   start_date: string | null;
   end_date: string | null;
   meals_remaining: number | null;
+}
+
+export interface PaymentGroupInference {
+  subscriptionIds: string[];
+  childIds: string[];
+}
+
+export function inferPaymentGroup(args: {
+  payment: { subscription_id?: string | null; child_id?: string | null; created_at: string };
+  siblings: InferredSubscription[];
+  linkedToOtherPayments: Iterable<string>;
+  windowMs?: number;
+}): PaymentGroupInference | null {
+  const windowMs = args.windowMs ?? 60 * 1000;
+  const paymentTime = new Date(args.payment.created_at).getTime();
+  if (!Number.isFinite(paymentTime)) return null;
+
+  const linked = new Set(args.linkedToOtherPayments);
+  const paymentSubId = typeof args.payment.subscription_id === 'string'
+    ? args.payment.subscription_id
+    : null;
+
+  const candidateIds = new Set<string>();
+  if (paymentSubId) candidateIds.add(paymentSubId);
+  for (const sub of args.siblings) {
+    if (linked.has(sub.id)) continue;
+    if (!['pending', 'cancelled', 'active'].includes(sub.status)) continue;
+    const created = new Date(sub.created_at).getTime();
+    if (!Number.isFinite(created)) continue;
+    if (Math.abs(created - paymentTime) > windowMs) continue;
+    candidateIds.add(sub.id);
+  }
+
+  const childBySub = new Map<string, string | null>();
+  if (paymentSubId) childBySub.set(paymentSubId, args.payment.child_id ?? null);
+  args.siblings.forEach((sub) => childBySub.set(sub.id, sub.child_id));
+
+  const selected = new Map<string, string>();
+  const orderedSiblings = [...args.siblings].sort(
+    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+  );
+  const orderedIds = [
+    ...(paymentSubId ? [paymentSubId] : []),
+    ...orderedSiblings.map((sub) => sub.id),
+  ];
+  for (const id of orderedIds) {
+    if (!candidateIds.has(id)) continue;
+    const childId = childBySub.get(id);
+    if (!childId || selected.has(childId)) continue;
+    selected.set(childId, id);
+  }
+
+  const subscriptionIds = [...selected.values()];
+  const childIds = [...selected.keys()];
+  if (subscriptionIds.length < 2 || childIds.length < 2) return null;
+  return { subscriptionIds, childIds };
 }
 
 /**
@@ -167,14 +223,25 @@ async function settleInternal(args: SettleArgs, db: SupabaseClient = adminClient
 
   // Paiement combiné multi-enfants : le groupe a priorité sur le règlement
   // standard afin d'activer tous les abonnements liés à une transaction unique.
-  const { data: groupData, error: groupError } = await db.rpc('oresto_settle_payment_group', {
-    p_reference: args.reference,
-    p_tag: tag,
-    p_provider_tx: args.providerTx ?? null,
-    p_event_id: args.eventId ?? null,
-  });
-  if (!groupError && groupData && (groupData as SettleOutcome).outcome !== 'unknown') {
-    return groupData as SettleOutcome;
+  // On n'appelle la fonction SQL que si un groupe a réellement été persisté :
+  // son ancienne inférence à 5 minutes pouvait rattacher l'abonnement déjà payé
+  // d'un autre enfant. Le repli JS reconstruit ensuite les vrais groupes.
+  const { data: persistedGroup, error: persistedGroupError } = await db
+    .from('oresto_payment_groups')
+    .select('payment_reference')
+    .eq('payment_reference', args.reference)
+    .maybeSingle();
+  const hasPersistedGroup = Boolean(persistedGroupError) || Boolean(persistedGroup);
+  if (hasPersistedGroup) {
+    const { data: groupData, error: groupError } = await db.rpc('oresto_settle_payment_group', {
+      p_reference: args.reference,
+      p_tag: tag,
+      p_provider_tx: args.providerTx ?? null,
+      p_event_id: args.eventId ?? null,
+    });
+    if (!groupError && groupData && (groupData as SettleOutcome).outcome !== 'unknown') {
+      return groupData as SettleOutcome;
+    }
   }
 
   // Reconstitution de secours : certains paiements historiques ont été créés
@@ -186,34 +253,27 @@ async function settleInternal(args: SettleArgs, db: SupabaseClient = adminClient
     const { data: siblings } = await db.from('subscriptions')
       .select('*')
       .eq('client_username', payment.client_username);
-    const paymentTime = new Date(payment.created_at).getTime();
-    const inferredIds = Array.from(new Set([
-      ...(typeof payment.subscription_id === 'string' ? [payment.subscription_id] : []),
-      ...((siblings ?? []).filter((sub: InferredSubscription) => {
-        const created = new Date(sub.created_at).getTime();
-        return ['pending', 'cancelled', 'active'].includes(sub.status)
-          && Number.isFinite(created) && Number.isFinite(paymentTime)
-          && Math.abs(created - paymentTime) <= 60 * 1000;
-      }).map((sub: InferredSubscription) => sub.id)),
-    ]));
-    // Un groupe multi-enfants couvre au moins deux enfants différents : une
-    // fenêtre courte + cette contrainte évitent de fusionner deux paiements
-    // distincts créés à quelques minutes d'intervalle.
-    const inferredChildIds = Array.from(new Set(
-      (siblings ?? [])
-.filter((sub: InferredSubscription) => inferredIds.includes(sub.id))
-.map((sub: InferredSubscription) => sub.child_id)
-        .filter(Boolean),
-    ));
-    if (inferredIds.length > 1 && inferredChildIds.length > 1) {
-      const childIds = Array.from(new Set([
-        ...(typeof payment.child_id === 'string' ? [payment.child_id] : []),
-        ...inferredChildIds,
-      ]));
+    const { data: otherPayments, error: otherPaymentsError } = await db.from('oresto_payments')
+      .select('reference, subscription_id')
+      .eq('client_username', payment.client_username);
+    const linkedToOtherPayments = otherPaymentsError
+      ? []
+      : (otherPayments ?? [])
+        .filter((row: { reference?: unknown; subscription_id?: unknown }) => row.reference !== args.reference)
+        .map((row: { subscription_id?: unknown }) => row.subscription_id)
+        .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const inferred = otherPaymentsError
+      ? null
+      : inferPaymentGroup({
+        payment,
+        siblings: (siblings ?? []) as InferredSubscription[],
+        linkedToOtherPayments,
+      });
+    if (inferred) {
       await db.from('oresto_payment_groups').upsert({
         payment_reference: args.reference,
-        subscription_ids: inferredIds,
-        child_ids: childIds,
+        subscription_ids: inferred.subscriptionIds,
+        child_ids: inferred.childIds,
         parent_username: payment.client_username,
       });
       const replay = await db.rpc('oresto_settle_payment_group', {
@@ -234,7 +294,7 @@ async function settleInternal(args: SettleArgs, db: SupabaseClient = adminClient
           provider_tx: args.providerTx ?? null, settled_at: new Date().toISOString(),
           paid_at: new Date().toISOString(),
         }).eq('reference', args.reference).eq('status', 'pending');
-        for (const subscriptionId of inferredIds) {
+        for (const subscriptionId of inferred.subscriptionIds) {
           const sub = (siblings ?? []).find((item: InferredSubscription) => item.id === subscriptionId);
           if (!sub) continue;
           const { data: formula } = await db.from('formulas').select('meals_included').eq('id', sub.formula_id).maybeSingle();
@@ -254,7 +314,7 @@ async function settleInternal(args: SettleArgs, db: SupabaseClient = adminClient
         await db.from('oresto_payments').update({
           status: 'cancelled', provider_status: tag, settled_at: new Date().toISOString(),
         }).eq('reference', args.reference).eq('status', 'pending');
-        await db.from('subscriptions').update({ status: 'cancelled' }).in('id', inferredIds);
+        await db.from('subscriptions').update({ status: 'cancelled' }).in('id', inferred.subscriptionIds);
         return { outcome: 'ignored', reference: args.reference, status: 'cancelled' };
       }
     }

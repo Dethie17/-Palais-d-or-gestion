@@ -15,8 +15,9 @@
  * — l'identifiant conseillé est le numéro de téléphone du parent.
  * Réinitialisation : POST /api/auth/create-user?action=set-password
  * avec { "username": "awa", "password": "…" }
- * Auto-gestion du compte ISM : POST /api/auth/create-user?action=update-account
- * avec { currentPassword, newUsername?, newPassword? } — réservé à l'Espace ISM.
+ * Auto-gestion du compte : POST /api/auth/create-user?action=update-account
+ * avec { currentPassword, newUsername?, newPassword? } — réservé à l'Espace ISM,
+ * à la RH Dangote et à MIAM'S MARKETS AND FOOD (pour leur propre compte).
  *
  * Création réservée à la Direction (admin) et au back-office MIAM'S Dangote
  * (superviseur-dangote, limité aux rôles et à l'entité de son périmètre).
@@ -29,7 +30,7 @@ import { normalizeUsername, isValidUsername, STAFF_SIGNUP_FLAG } from '../_lib/u
 import { personalQrToken } from '../_lib/qrToken.js';
 import { insertUserProfile, legacyPasswordHash } from '../_lib/profile.js';
 import { authEmailForUser, findAuthUserByEmail } from '../_lib/parentAuth.js';
-import { requireRole, CREATE_USER_ROLES, DELETE_USER_ROLES, type Caller } from '../_lib/session.js';
+import { requireRole, CREATE_USER_ROLES, DELETE_USER_ROLES, UPDATE_ACCOUNT_ROLES, type Caller } from '../_lib/session.js';
 import { enforceKeyRateLimit } from '../_lib/rateLimit.js';
 import {
   handlePreflight,
@@ -63,7 +64,7 @@ interface CreateBody {
 const MIN_ACCOUNT_PASSWORD = 8;
 
 /**
- * Auto-gestion du compte de l'Espace ISM : identifiant de connexion et mot de
+ * Auto-gestion du compte : identifiant de connexion et mot de
  * passe. Le mot de passe actuel est vérifié chez Supabase Auth avant toute
  * écriture — sans lui, un jeton volé suffirait à verrouiller le compte.
  *
@@ -224,7 +225,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const caller = await requireRole(
     req,
     res,
-    isAccountUpdate ? ['admin'] : isPasswordReset ? DELETE_USER_ROLES : CREATE_USER_ROLES,
+    isAccountUpdate ? UPDATE_ACCOUNT_ROLES : isPasswordReset ? DELETE_USER_ROLES : CREATE_USER_ROLES,
   );
   if (!caller) return;
 

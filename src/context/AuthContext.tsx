@@ -16,18 +16,18 @@ import {
 } from '@/lib/authSecurity';
 
 /**
- * Auto-rÃ©paration d'une inscription interrompue.
+ * Auto-réparation d'une inscription interrompue.
  *
- * Cas rÃ©el : le parent a crÃ©Ã© son compte Auth (l'adresse est prise) mais sa
- * fiche mÃ©tier n'existe pas â€” inscription coupÃ©e avant la fin, confirmation
- * email arrivÃ©e aprÃ¨s coup, ou accroc rÃ©seau pendant l'enregistrement. Sans
- * ceci, il est coincÃ© pour toujours : Â« crÃ©er un compte Â» dit que le nom est
- * pris, Â« se connecter Â» dit que le compte n'existe pas.
+ * Cas réel : le parent a créé son compte Auth (l'adresse est prise) mais sa
+ * fiche métier n'existe pas — inscription coupée avant la fin, confirmation
+ * email arrivée après coup, ou accroc réseau pendant l'enregistrement. Sans
+ * ceci, il est coincé pour toujours : « créer un compte » dit que le nom est
+ * pris, « se connecter » dit que le compte n'existe pas.
  *
- * On crÃ©e donc la fiche manquante, avec les mÃªmes droits que l'inscription
- * (rÃ´le client, jamais plus â€” la politique RLS l'impose de toute faÃ§on).
- * Si le nom est dÃ©jÃ  pris par une AUTRE identitÃ© (compte importÃ© en attente
- * de migration), on ne touche Ã  rien : seul l'admin peut rattacher.
+ * On crée donc la fiche manquante, avec les mêmes droits que l'inscription
+ * (rôle client, jamais plus — la politique RLS l'impose de toute façon).
+ * Si le nom est déjà pris par une AUTRE identité (compte importé en attente
+ * de migration), on ne touche à rien : seul l'admin peut rattacher.
  */
 export interface HealClient {
   from: (table: string) => {
@@ -41,9 +41,9 @@ export async function healMissingClientProfile(
   client: HealClient,
   session: Pick<Session, 'user'>,
 ): Promise<User | null> {
-  // On ne recrÃ©e QUE le profil d'un PARENT. Sans cette garde, un compte de
-  // personnel dont la fiche manquerait verrait un profil Â« client Â» Ãªtre
-  // crÃ©Ã© Ã  son nom â€” et se verrait retirer son rÃ´le.
+  // On ne recrée QUE le profil d'un PARENT. Sans cette garde, un compte de
+  // personnel dont la fiche manquerait verrait un profil « client » être
+  // créé à son nom — et se verrait retirer son rôle.
   const flag = (session.user.app_metadata as { oresto?: string } | undefined)?.oresto;
   if (flag !== 'parent') return null;
   let username = usernameFromAuthEmail(session.user.email);
@@ -64,8 +64,8 @@ export async function healMissingClientProfile(
 }
 
 /**
- * Comptes de dÃ©monstration : DÃ‰SACTIVÃ‰S dÃ¨s que VITE_DEMO_LOGIN=false
- * (recommandÃ© en production dÃ¨s que de vrais comptes Supabase existent).
+ * Comptes de démonstration : DÉSACTIVÉS dès que VITE_DEMO_LOGIN=false
+ * (recommandé en production dès que de vrais comptes Supabase existent).
  * En dev sans variable, reste actif pour travailler hors-ligne.
  * En production (import.meta.env.PROD), exige VITE_DEMO_LOGIN=true explicite.
  */
@@ -73,11 +73,11 @@ const DEMO_FLAG = import.meta.env.VITE_DEMO_LOGIN as string | undefined;
 export const DEMO_LOGIN_ENABLED = import.meta.env.PROD ? DEMO_FLAG === 'true' : DEMO_FLAG !== 'false';
 
 /**
- * Les 4 espaces utilisateurs O RESTO â€” un rÃ´le = un espace, sans alias.
- *   client      â†’ Parent
- *   personnel   â†’ Superviseur cantine
- *   gestionnaireâ†’ Caissier
- *   admin       â†’ Espace ISM (structure partenaire)
+ * Les 4 espaces utilisateurs O RESTO — un rôle = un espace, sans alias.
+ *   client      → Parent
+ *   personnel   → Superviseur cantine
+ *   gestionnaire→ Caissier
+ *   admin       → Espace ISM (structure partenaire)
  */
 export type UserRole = 'client' | 'personnel' | 'gestionnaire' | 'admin' | 'rh' | 'superviseur-dangote' | 'employe-dangote';
 
@@ -88,9 +88,9 @@ const SELF_MANAGED_ROLES: UserRole[] = ['admin', 'rh', 'superviseur-dangote'];
 const isSelfManagedRole = (role?: UserRole) => role != null && SELF_MANAGED_ROLES.includes(role);
 
 /**
- * Anciens rÃ´les stockÃ©s en base avant le dÃ©coupage en 4 espaces :
- * Â« caissier Â» (ancien doublon du superviseur) et Â« manager Â» (ancien DG).
- * Ils sont convertis Ã  la lecture pour que les comptes existants
+ * Anciens rôles stockés en base avant le découpage en 4 espaces :
+ * « caissier » (ancien doublon du superviseur) et « manager » (ancien DG).
+ * Ils sont convertis à la lecture pour que les comptes existants
  * continuent de fonctionner sans intervention en base.
  */
 const LEGACY_ROLE_ALIAS: Record<string, UserRole> = {
@@ -98,7 +98,7 @@ const LEGACY_ROLE_ALIAS: Record<string, UserRole> = {
   manager: 'admin',
 };
 
-/** Convertit un rÃ´le brut (base, session, formulaire) en rÃ´le canonique. */
+/** Convertit un rôle brut (base, session, formulaire) en rôle canonique. */
 export function normalizeRole(value: unknown): UserRole | null {
   if (typeof value !== 'string') return null;
   const key = value.trim().toLowerCase();
@@ -127,9 +127,9 @@ export interface AccountUpdateResult {
 interface AuthContextType {
   user: User | null;
   login: (username: string, password: string) => Promise<boolean>;
-  /** Connexion parent : numÃ©ro de tÃ©lÃ©phone seul, sans mot de passe. */
+  /** Connexion parent : numéro de téléphone seul, sans mot de passe. */
   loginParent: (phone: string) => Promise<{ ok: boolean; error?: string }>;
-  loginEmployee: (matricule: string) => Promise<{ ok: boolean; error?: string }>;
+  loginEmployee: (matricule: string, pin?: string) => Promise<{ ok: boolean; error?: string; mustChangePin?: boolean }>;
   logout: () => void;
   changePassword: (currentPassword: string, newPassword: string) => Promise<AccountUpdateResult>;
   changeUsername: (newUsername: string, currentPassword: string) => Promise<AccountUpdateResult>;
@@ -140,24 +140,24 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 /**
- * Session : elle n'est plus Ã©crite Ã  la main dans le navigateur.
+ * Session : elle n'est plus écrite à la main dans le navigateur.
  *
  * AVANT : un objet JSON dans localStorage (`{username, role}`). Modifier
- * cette valeur depuis la console suffisait Ã  se proclamer administrateur â€”
- * aucune vÃ©rification cÃ´tÃ© serveur n'Ã©tait possible, puisque la clÃ© publique
- * de l'application lit et Ã©crit toute la base.
+ * cette valeur depuis la console suffisait à se proclamer administrateur —
+ * aucune vérification côté serveur n'était possible, puisque la clé publique
+ * de l'application lit et écrit toute la base.
  *
- * MAINTENANT : le jeton vit dans le stockage gÃ©rÃ© par le client Supabase et
- * n'est accepted par PostgreSQL que s'il est signÃ© par le serveur Auth. Le
- * rÃ´le est relu dans la base Ã  chaque chargement, filtrÃ© par la politique RLS
- * qui ne renvoie que la ligne du demandeur. Ni le jeton ni le rÃ´le ne peuvent
- * Ãªtre fabriquÃ©s depuis le navigateur.
+ * MAINTENANT : le jeton vit dans le stockage géré par le client Supabase et
+ * n'est accepted par PostgreSQL que s'il est signé par le serveur Auth. Le
+ * rôle est relu dans la base à chaque chargement, filtré par la politique RLS
+ * qui ne renvoie que la ligne du demandeur. Ni le jeton ni le rôle ne peuvent
+ * être fabriqués depuis le navigateur.
  */
 const SESSION_KEY = 'o-resto-current-user';
 const OLD_SESSION_KEY = 'palais-d-or-current-user';
 
 /**
- * RÃ´les historiques conservÃ©s pour l'affichage des profils.
+ * Rôles historiques conservés pour l'affichage des profils.
  * @deprecated lire ROLE_DEFINITIONS.
  */
 export const LEGACY_ROLE_LABELS: Record<string, string> = {
@@ -166,21 +166,21 @@ export const LEGACY_ROLE_LABELS: Record<string, string> = {
 };
 
 /**
- * Session du repli de transition, conservÃ©e dans `sessionStorage`.
+ * Session du repli de transition, conservée dans `sessionStorage`.
  *
- * âš ï¸ Ce que ce stockage n'est PAS : une garantie. Tout ce que le navigateur
- * peut Ã©crire, l'utilisateur peut l'Ã©diter depuis la console. Une session
- * ainsi stockÃ©e reste donc falsifiable â€” c'est prÃ©cisÃ©ment ce que le
+ * ⚠️ Ce que ce stockage n'est PAS : une garantie. Tout ce que le navigateur
+ * peut écrire, l'utilisateur peut l'éditer depuis la console. Une session
+ * ainsi stockée reste donc falsifiable — c'est précisément ce que le
  * durcissement supprime.
  *
  * Pourquoi l'accepter ici, et seulement ici : ce chemin ne sert que tant que
- * les comptes ne sont pas migrÃ©s vers Supabase Auth, et il Ã©vite qu'une
- * cantine doive ressaisir ses identifiants Ã  chaque rechargement de page.
+ * les comptes ne sont pas migrés vers Supabase Auth, et il évite qu'une
+ * cantine doive ressaisir ses identifiants à chaque rechargement de page.
  * `sessionStorage` et non `localStorage` : la session meurt avec l'onglet.
  *
- * DÃ¨s que VITE_LEGACY_LOGIN passe Ã  false, ce stockage n'est plus ni lu ni
- * Ã©crit, et le jeton Supabase prend le relais â€” lui, il est signÃ© par le
- * serveur et illisible Ã  la falsification.
+ * Dès que VITE_LEGACY_LOGIN passe à false, ce stockage n'est plus ni lu ni
+ * écrit, et le jeton Supabase prend le relais — lui, il est signé par le
+ * serveur et illisible à la falsification.
  */
 const LEGACY_SESSION_KEY = 'o-resto-legacy-session';
 
@@ -194,8 +194,8 @@ function writeLegacySession(user: User) {
 }
 
 /**
- * Purge les sessions obsolÃ¨tes (avant durcissement). Ne touche PAS Ã  la
- * session du repli, qui doit survivre Ã  un rechargement.
+ * Purge les sessions obsolètes (avant durcissement). Ne touche PAS à la
+ * session du repli, qui doit survivre à un rechargement.
  */
 function purgeObsoleteSessions() {
   try {
@@ -207,7 +207,7 @@ function purgeObsoleteSessions() {
   }
 }
 
-/** DÃ©connexion : plus aucune session ne doit subsister. */
+/** Déconnexion : plus aucune session ne doit subsister. */
 function clearAllSessions() {
   purgeObsoleteSessions();
   try {
@@ -218,8 +218,8 @@ function clearAllSessions() {
 }
 
 /**
- * Relecture de la session du repli. Le rÃ´le est validÃ© par `normalizeRole` :
- * cela n'empÃªche pas la falsification (c'est le navigateur qui dÃ©cide), mais
+ * Relecture de la session du repli. Le rôle est validé par `normalizeRole` :
+ * cela n'empêche pas la falsification (c'est le navigateur qui décide), mais
  * garantit qu'une valeur corrompue ne fait pas planter le rendu.
  */
 function readLegacySession(): User | null {
@@ -243,8 +243,8 @@ function readLegacySession(): User | null {
 }
 
 /**
- * Supabase injoignable â‰  Supabase lent : borne chaque requÃªte auth Ã  7 s.
- * Au-delÃ , on bascule sur les comptes dÃ©mo/locaux au lieu de figer le login.
+ * Supabase injoignable ≠ Supabase lent : borne chaque requête auth à 7 s.
+ * Au-delà, on bascule sur les comptes démo/locaux au lieu de figer le login.
  */
 function withAuthTimeout<T>(promise: Promise<T>, ms = 7000): Promise<T> {
   return Promise.race([
@@ -253,21 +253,21 @@ function withAuthTimeout<T>(promise: Promise<T>, ms = 7000): Promise<T> {
   ]);
 }
 
-// Comptes de dÃ©monstration O RESTO â€” un par espace.
+// Comptes de démonstration O RESTO — un par espace.
 // ATTENTION : ils ne fonctionnent que si aucun compte Supabase n'est
-// configurÃ©. DÃ¨s que la base est joignable, ces identifiants sont ignorÃ©s et
-// seule l'authentification serveur est acceptÃ©e.
+// configuré. Dès que la base est joignable, ces identifiants sont ignorés et
+// seule l'authentification serveur est acceptée.
 /**
- * Comptes de dÃ©monstration, HOLD dans le bundle SEULEMENT quand le login dÃ©mo
+ * Comptes de démonstration, HOLD dans le bundle SEULEMENT quand le login démo
  * est actif (dev/hors-ligne). En production le drapeau vaut false : l'objet
- * devient vide et les mots de passe (admin123â€¦) sont Ã©liminÃ©s du bundle par
- * le compileur â€” ils ne doivent jamais voyager dans le navigateur.
+ * devient vide et les mots de passe (admin123…) sont éliminés du bundle par
+ * le compileur — ils ne doivent jamais voyager dans le navigateur.
  */
 const DEMO_ACCOUNTS: Record<string, User> = DEMO_LOGIN_ENABLED
   ? {
       client: { username: 'client', role: 'client', password: 'client123' },
       personnel: { username: 'personnel', role: 'personnel', password: 'personnel123' },
-      // Compte Caissier retirÃ© : cet espace est indisponible.
+      // Compte Caissier retiré : cet espace est indisponible.
 
       admin: { username: 'admin', role: 'admin', password: 'admin123' },
     }
@@ -283,9 +283,9 @@ function toSessionUser(base: Pick<User, 'username' | 'role'>, establishmentId?: 
 }
 
 /**
- * Registre LOCAL des comptes crÃ©Ã©s depuis ParamÃ¨tres.
- * Si Supabase est injoignable, les comptes crÃ©Ã©s y sont quand mÃªme
- * enregistrÃ©s ici â€” leurs utilisateurs peuvent donc toujours se connecter.
+ * Registre LOCAL des comptes créés depuis Paramètres.
+ * Si Supabase est injoignable, les comptes créés y sont quand même
+ * enregistrés ici — leurs utilisateurs peuvent donc toujours se connecter.
  */
 export interface LocalAccount {
   username: string;
@@ -298,15 +298,15 @@ export const LOCAL_USERS_KEY = 'o-resto-local-users';
 const ATTEMPTS_KEY = 'o-resto-login-attempts';
 
 /**
- * Repli de transition vers la vÃ©rification par empreinte en base.
+ * Repli de transition vers la vérification par empreinte en base.
  *
  * Actif seulement si VITE_LEGACY_LOGIN vaut true. Il permet aux comptes
- * existants (ceux crÃ©Ã©s avant la migration vers Supabase Auth) de continuer Ã 
+ * existants (ceux créés avant la migration vers Supabase Auth) de continuer à
  * se connecter pendant que la migration a lieu.
  *
- * âš ï¸ Ce n'est pas une mesure de sÃ©curitÃ© : la fonction de hachage voyage dans
- * le bundle, et l'empreinte stockÃ©e est lisible par quiconque possÃ¨de la clÃ©
- * publique de la base. Passer Ã  false dÃ¨s que tous les comptes sont rattachÃ©s.
+ * ⚠️ Ce n'est pas une mesure de sécurité : la fonction de hachage voyage dans
+ * le bundle, et l'empreinte stockée est lisible par quiconque possède la clé
+ * publique de la base. Passer à false dès que tous les comptes sont rattachés.
  */
 const LEGACY_LOGIN_ENABLED = (import.meta.env.VITE_LEGACY_LOGIN as string | undefined) === 'true';
 
@@ -319,16 +319,16 @@ interface LegacyUserRow {
 }
 
 /**
- * VÃ©rifie un mot de passe contre l'empreinte historique.
+ * Vérifie un mot de passe contre l'empreinte historique.
  *
  * L'empreinte existante est `sha256-` + SHA-256("o-resto$" + mot de passe).
- * Le sel est prÃ©fixÃ© au message â€” ce n'est pas un sel, et SHA-256 n'est pas
+ * Le sel est préfixé au message — ce n'est pas un sel, et SHA-256 n'est pas
  * fait pour cela : c'est pourquoi cette fonction ne sert que le temps de la
- * migration, puis disparaÃ®t avec la colonne `password`.
+ * migration, puis disparaît avec la colonne `password`.
  */
 async function verifyLegacyPassword(input: string, stored: string | null): Promise<boolean> {
   if (!stored) return false;
-  // Comptes creation-era : mot de passe en clair, migrÃ© au prochain login.
+  // Comptes creation-era : mot de passe en clair, migré au prochain login.
   if (stored === input) return true;
   if (!stored.startsWith('sha256-')) return false;
 
@@ -362,7 +362,7 @@ function saveAttempts(all: Record<string, AttemptRec>) {
   }
 }
 
-/** Verrouillage anti brute-force pour un nom d'utilisateur (uniforme, ne rÃ©vÃ¨le rien). */
+/** Verrouillage anti brute-force pour un nom d'utilisateur (uniforme, ne révèle rien). */
 export function getLoginLock(username: string): { locked: boolean; retryInMs: number } {
   const retryInMs = lockRemainingMs(getAttempts()[username.trim().toLowerCase()], Date.now());
   return { locked: retryInMs > 0, retryInMs };
@@ -392,31 +392,31 @@ function saveLocalUsers(users: LocalAccount[]) {
 export function addLocalUser(account: Omit<LocalAccount, 'createdAt'>): { ok: boolean; message: string } {
   const username = account.username.trim().toLowerCase();
   if (!username || !account.password || account.password.length < 6) {
-    return { ok: false, message: 'Nom dâ€™utilisateur requis et mot de passe de 6 caractÃ¨res minimum.' };
+    return { ok: false, message: 'Nom d’utilisateur requis et mot de passe de 6 caractères minimum.' };
   }
   if (!isValidUsername(username)) {
-    return { ok: false, message: 'Nom dâ€™utilisateur : 3 Ã  24 caractÃ¨res (lettres, chiffres, . _ -).' };
+    return { ok: false, message: 'Nom d’utilisateur : 3 à 24 caractères (lettres, chiffres, . _ -).' };
   }
   if (!isValidRole(account.role)) {
-    return { ok: false, message: 'RÃ´le invalide.' };
+    return { ok: false, message: 'Rôle invalide.' };
   }
   if (isDemoAccount(username)) {
-    return { ok: false, message: `Â« ${username} Â» est un compte de dÃ©monstration rÃ©servÃ©.` };
+    return { ok: false, message: `« ${username} » est un compte de démonstration réservé.` };
   }
   const users = getLocalUsers();
   if (users.some((u) => u.username === username)) {
-    return { ok: false, message: `Le compte Â« ${username} Â» existe dÃ©jÃ .` };
+    return { ok: false, message: `Le compte « ${username} » existe déjà.` };
   }
   saveLocalUsers([...users, { ...account, username, createdAt: new Date().toISOString() }]);
-  return { ok: true, message: `Compte Â« ${username} Â» crÃ©Ã©.` };
+  return { ok: true, message: `Compte « ${username} » créé.` };
 }
 
 /**
- * CrÃ©ation d'un compte local de secours.
+ * Création d'un compte local de secours.
  *
- * ConservÃ©e pour le mode hors-ligne (dÃ©monstration sans base). En base
- * configurÃ©e, un vrai compte doit Ãªtre crÃ©Ã© dans Supabase Auth par la DAF :
- * c'est le seul endroit oÃ¹ le mot de passe est hachÃ© cÃ´tÃ© serveur.
+ * Conservée pour le mode hors-ligne (démonstration sans base). En base
+ * configurée, un vrai compte doit être créé dans Supabase Auth par la DAF :
+ * c'est le seul endroit où le mot de passe est haché côté serveur.
  */
 export async function addLocalUserHashed(account: Omit<LocalAccount, 'createdAt'>): Promise<{ ok: boolean; message: string }> {
   return addLocalUser(account);
@@ -447,20 +447,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /**
    * Traduit une session Supabase en profil applicatif.
    *
-   * Le rÃ´le n'est jamais dÃ©duit du jeton ni d'une valeur locale : il est relu
+   * Le rôle n'est jamais déduit du jeton ni d'une valeur locale : il est relu
    * dans la base, sous la politique RLS qui ne rend visible que la ligne du
-   * demandeur. Un jeton valide sans profil rattachÃ© ne donne aucun accÃ¨s â€”
+   * demandeur. Un jeton valide sans profil rattaché ne donne aucun accès —
    * c'est le cas tant que la migration des comptes (supabase-security.sql,
    * section 8) n'est pas faite.
    */
   const profileFromSession = useCallback(async (session: Session): Promise<User | null> => {
-    // Voie normale : lien direct identitÃ© â†” Auth (colonne `auth_id`).
+    // Voie normale : lien direct identité ↔ Auth (colonne `auth_id`).
     // Un parent passe directement par le pont ci-dessous : la colonne n'existe
-    // pas encore sur le schÃ©ma dÃ©ployÃ©, et l'interroger faisait Ã©chouer une
-    // requÃªte (HTTP 400) Ã  chaque connexion, visible dans la console.
+    // pas encore sur le schéma déployé, et l'interroger faisait échouer une
+    // requête (HTTP 400) à chaque connexion, visible dans la console.
     // Le rattachement Auth est fiable pour tous les profils modernes, parents
-    // compris. Garder cette lecture autorise une reconnexion mÃªme si l'adresse
-    // technique historique du parent n'est plus Ã©gale Ã  son numÃ©ro.
+    // compris. Garder cette lecture autorise une reconnexion même si l'adresse
+    // technique historique du parent n'est plus égale à son numéro.
     const byAuthId = await withAuthTimeout(
       Promise.resolve(
         supabase
@@ -476,10 +476,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       | null;
 
     // Pont de transition : sans colonne `auth_id` (migration pas encore faite),
-    // on retrouve la fiche par l'adresse Auth â€” mais SEULEMENT pour les
-    // comptes crÃ©Ã©s par NOTRE application (marqueur app_metadata.oresto).
-    // `app_metadata` n'est modifiable que par la clÃ© de service : un compte
-    // Auth forgÃ© ailleurs ne peut donc pas prendre un rÃ´le Ã©levÃ©.
+    // on retrouve la fiche par l'adresse Auth — mais SEULEMENT pour les
+    // comptes créés par NOTRE application (marqueur app_metadata.oresto).
+    // `app_metadata` n'est modifiable que par la clé de service : un compte
+    // Auth forgé ailleurs ne peut donc pas prendre un rôle élevé.
     const managedFlag = (session.user.app_metadata as { oresto?: string } | undefined)?.oresto;
     if (!row && (managedFlag === 'parent' || managedFlag === 'staff')) {
       let username = usernameFromAuthEmail(session.user.email);
@@ -517,9 +517,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Restauration de session : la source de vÃ©ritÃ© est le serveur Auth.
-  // Si la fiche mÃ©tier manque (inscription interrompue), on la recrÃ©e au
-  // lieu de jeter la session â€” voir healMissingClientProfile.
+  // Restauration de session : la source de vérité est le serveur Auth.
+  // Si la fiche métier manque (inscription interrompue), on la recrée au
+  // lieu de jeter la session — voir healMissingClientProfile.
   const resolveProfile = useCallback(async (session: Session): Promise<User | null> => {
     const profile = await profileFromSession(session);
     if (profile) return profile;
@@ -529,8 +529,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     purgeObsoleteSessions();
 
-    // Repli de transition : un compte pas encore migrÃ© retrouve sa session,
-    // le temps que VITE_LEGACY_LOGIN soit coupÃ©.
+    // Repli de transition : un compte pas encore migré retrouve sa session,
+    // le temps que VITE_LEGACY_LOGIN soit coupé.
     const restored = readLegacySession();
     if (restored && !cancelled) {
       setUser(restored);
@@ -544,14 +544,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const profile = await resolveProfile(session);
         if (cancelled) return;
         // Jeton valide mais aucun profil : la session ne vaut rien. On la
-        // ferme plutÃ´t que de laisser une connexion Ã  moitiÃ© Ã©tablie.
+        // ferme plutôt que de laisser une connexion à moitié établie.
         if (profile) setUser(profile);
         else await supabase.auth.signOut();
       }
       if (!cancelled) setLoading(false);
     });
 
-    // DÃ©connexion initiÃ©e ailleurs (autre onglet, expiration du jeton).
+    // Déconnexion initiée ailleurs (autre onglet, expiration du jeton).
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (cancelled) return;
       if (event === 'SIGNED_OUT' || !session) {
@@ -574,15 +574,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string): Promise<boolean> => {
     const name = username.trim().toLowerCase();
     if (!name || !password) return false;
-    // Anti brute-force : verrouillage progressif uniforme (ne rÃ©vÃ¨le rien du compte)
+    // Anti brute-force : verrouillage progressif uniforme (ne révèle rien du compte)
     if (lockRemainingMs(getAttempts()[name], Date.now()) > 0) return false;
 
     /**
-     * Comptes de dÃ©monstration et comptes locaux : un pis-aller local, sans
-     * aucune garantie cÃ´tÃ© serveur. RÃ©servÃ© au travail hors-ligne â€” dÃ¨s que
-     * la base est configurÃ©e, ces deux chemins sont dÃ©sactivÃ©s, car ils
-     * laisseraient une session se crÃ©er sans qu'aucun serveur ne l'ait
-     * jamais validÃ©e.
+     * Comptes de démonstration et comptes locaux : un pis-aller local, sans
+     * aucune garantie côté serveur. Réservé au travail hors-ligne — dès que
+     * la base est configurée, ces deux chemins sont désactivés, car ils
+     * laisseraient une session se créer sans qu'aucun serveur ne l'ait
+     * jamais validée.
      */
     const attemptLocalLogin = async (): Promise<boolean> => {
       if (!DEMO_LOGIN_ENABLED) return false;
@@ -602,16 +602,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     /**
-     * Repli de transition : vÃ©rification directe dans la table `users`.
+     * Repli de transition : vérification directe dans la table `users`.
      *
-     * Utile tant que les comptes n'ont pas Ã©tÃ© migrÃ©s vers Supabase Auth
+     * Utile tant que les comptes n'ont pas été migrés vers Supabase Auth
      * (supabase-security.sql + supabase-link-accounts.sql). Ce n'est PAS une
      * protection : la comparaison se fait dans le navigateur, contre une
-     * empreinte lisible par quiconque a la clÃ© publique.
+     * empreinte lisible par quiconque a la clé publique.
      *
-     * D'oÃ¹ le drapeau VITE_LEGACY_LOGIN, qui doit Ãªtre false dÃ¨s que la
-     * migration est terminÃ©e â€” et le projet Ã©choue bruyamment si la colonne
-     * `password` a disparu, plutÃ´t que de laisser croire que Ã§a marche.
+     * D'où le drapeau VITE_LEGACY_LOGIN, qui doit être false dès que la
+     * migration est terminée — et le projet échoue bruyamment si la colonne
+     * `password` a disparu, plutôt que de laisser croire que ça marche.
      */
     const attemptLegacyLogin = async (): Promise<boolean> => {
       if (LEGACY_LOGIN_ENABLED !== true) return false;
@@ -643,16 +643,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         writeLegacySession(user);
 
         /*
-         * SESSION SERVEUR â€” sans elle, la connexion Â« locale Â» ne donne
-         * accÃ¨s qu'Ã  l'interface : toutes les routes /api/* (ouvrir l'accÃ¨s
-         * d'un parent, importer une liste, gÃ©rer les comptes) exigent un
-         * jeton vÃ©rifiÃ© par le serveur et repousseraient l'utilisateur en
-         * 401. On demande donc au serveur de rattacher ce compte Ã  une
-         * identitÃ© Auth et d'ouvrir une session.
+         * SESSION SERVEUR — sans elle, la connexion « locale » ne donne
+         * accès qu'à l'interface : toutes les routes /api/* (ouvrir l'accès
+         * d'un parent, importer une liste, gérer les comptes) exigent un
+         * jeton vérifié par le serveur et repousseraient l'utilisateur en
+         * 401. On demande donc au serveur de rattacher ce compte à une
+         * identité Auth et d'ouvrir une session.
          *
-         * Ã‰chec : la session locale reste valable (l'interface fonctionne),
-         * mais les opÃ©rations rÃ©servÃ©es Ã  la Direction ne le seront pas â€”
-         * d'oÃ¹ le message explicite.
+         * Échec : la session locale reste valable (l'interface fonctionne),
+         * mais les opérations réservées à la Direction ne le seront pas —
+         * d'où le message explicite.
          */
         try {
           const res = await fetch('/api/auth/login-staff', {
@@ -666,8 +666,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             refreshToken?: string;
           };
           if (res.ok && payload.ok && payload.accessToken && payload.refreshToken) {
-            // La session Auth est ouverte : l'Ã©couteur `onAuthStateChange`
-            // recharge le profil (rÃ´le, Ã©tablissement) depuis la base.
+            // La session Auth est ouverte : l'écouteur `onAuthStateChange`
+            // recharge le profil (rôle, établissement) depuis la base.
             const { error: sessionError } = await supabase.auth.setSession({
               access_token: payload.accessToken,
               refresh_token: payload.refreshToken,
@@ -689,8 +689,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!isSupabaseConfigured) return attemptLocalLogin();
 
       try {
-        // La vÃ©rification se fait chez Supabase : le mot de passe n'arrive
-        // jamais dans la base applicative, et l'Ã©chec ne distingue pas un
+        // La vérification se fait chez Supabase : le mot de passe n'arrive
+        // jamais dans la base applicative, et l'échec ne distingue pas un
         // compte inexistant d'un mot de passe faux.
         const { data, error } = await withAuthTimeout(
           supabase.auth.signInWithPassword({ email: authEmailFor(name), password }),
@@ -706,11 +706,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Jeton sans profil : le compte n'existe pas encore dans Auth.
           await supabase.auth.signOut();
         }
-        // Un compte peut exister dans `users` sans avoir Ã©tÃ© migrÃ©.
+        // Un compte peut exister dans `users` sans avoir été migré.
         return attemptLegacyLogin();
       } catch {
         // Base injoignable : on ne retombe sur les comptes locaux que si la
-        // configuration s'y prÃªte. Une base joignable mais en erreur ne doit
+        // configuration s'y prête. Une base joignable mais en erreur ne doit
         // surtout pas ouvrir la session en local.
         return attemptLocalLogin();
       }
@@ -727,18 +727,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   /**
-   * Connexion PARENT : le numÃ©ro enregistrÃ© par la DAF suffit.
+   * Connexion PARENT : le numéro enregistré par la DAF suffit.
    *
-   * Le mot de passe technique est gÃ©rÃ© cÃ´tÃ© serveur (dÃ©rivÃ© du numÃ©ro) : le
-   * navigateur ne reÃ§oit que les jetons de session. En local sans API Vercel,
-   * la connexion parent est indisponible â€” le message le dit clairement.
+   * Le mot de passe technique est géré côté serveur (dérivé du numéro) : le
+   * navigateur ne reçoit que les jetons de session. En local sans API Vercel,
+   * la connexion parent est indisponible — le message le dit clairement.
    */
   const loginParent = async (phone: string): Promise<{ ok: boolean; error?: string }> => {
     let digits = phone.replace(/\D/g, '');
     if (digits.startsWith('00221') && digits.length === 14) digits = digits.slice(5);
     if (digits.startsWith('221') && digits.length === 12) digits = digits.slice(3);
     if (!/^[67]\d{8}$/.test(digits)) {
-      return { ok: false, error: 'NumÃ©ro invalide : 9 chiffres (ex : 77 123 45 67).' };
+      return { ok: false, error: 'Numéro invalide : 9 chiffres (ex : 77 123 45 67).' };
     }
     if (!isSupabaseConfigured) {
       return { ok: false, error: 'Connexion parent indisponible hors ligne.' };
@@ -758,32 +758,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!res.ok || !payload.ok || !payload.accessToken || !payload.refreshToken) {
         return {
           ok: false,
-          error: payload.error ?? 'Connexion impossible. VÃ©rifiez le numÃ©ro enregistrÃ© Ã  la cantine.',
+          error: payload.error ?? 'Connexion impossible. Vérifiez le numéro enregistré à la cantine.',
         };
       }
       const { error: sessionError } = await supabase.auth.setSession({
         access_token: payload.accessToken,
         refresh_token: payload.refreshToken,
       });
-      if (sessionError) return { ok: false, error: 'Session refusÃ©e. RÃ©essayez.' };
+      if (sessionError) return { ok: false, error: 'Session refusée. Réessayez.' };
 
       const { data } = await supabase.auth.getSession();
-      if (!data.session) return { ok: false, error: 'Session expirÃ©e. RÃ©essayez.' };
+      if (!data.session) return { ok: false, error: 'Session expirée. Réessayez.' };
       let profile = await profileFromSession(data.session);
       if (!profile) profile = await healMissingClientProfile(supabase, data.session);
       if (!profile) {
         await supabase.auth.signOut();
-        return { ok: false, error: 'Profil parent introuvable. Adressez-vous Ã  la cantine.' };
+        return { ok: false, error: 'Profil parent introuvable. Adressez-vous à la cantine.' };
       }
       setUser(profile);
       return { ok: true };
     } catch {
-      return { ok: false, error: 'Serveur injoignable. VÃ©rifiez votre connexion.' };
+      return { ok: false, error: 'Serveur injoignable. Vérifiez votre connexion.' };
     }
   };
 
 
-  const loginEmployee = async (matricule: string): Promise<{ ok: boolean; error?: string }> => {
+  const loginEmployee = async (matricule: string, pin?: string): Promise<{ ok: boolean; error?: string; mustChangePin?: boolean }> => {
     const mat = matricule.trim().toUpperCase();
     if (!mat) return { ok: false, error: 'Matricule requis (ex : 10082877).' };
     if (!isSupabaseConfigured) return { ok: false, error: 'Connexion indisponible hors ligne.' };
@@ -791,45 +791,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await fetch('/api/dangote', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'login-employee', matricule: mat }),
+        body: JSON.stringify({ action: 'login-employee', matricule: mat, pin: (pin ?? '').trim() || undefined }),
       });
-      const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; accessToken?: string; refreshToken?: string; };
+      const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; accessToken?: string; refreshToken?: string; mustChangePin?: boolean };
       if (!res.ok || !payload.ok || !payload.accessToken || !payload.refreshToken) {
-        return { ok: false, error: payload.error ?? 'Connexion impossible. V?rifiez votre matricule.' };
+        return { ok: false, error: payload.error ?? 'Connexion impossible. Vérifiez votre matricule.' };
       }
       const { error: sessionError } = await supabase.auth.setSession({ access_token: payload.accessToken, refresh_token: payload.refreshToken });
-      if (sessionError) return { ok: false, error: 'Session refus?e. R?essayez.' };
+      if (sessionError) return { ok: false, error: 'Session refusée. Réessayez.' };
       const { data } = await supabase.auth.getSession();
-      if (!data.session) return { ok: false, error: 'Session expir?e. R?essayez.' };
+      if (!data.session) return { ok: false, error: 'Session expirée. Réessayez.' };
       let profile = await profileFromSession(data.session);
       if (!profile) profile = await healMissingClientProfile(supabase, data.session);
-      if (!profile) { await supabase.auth.signOut(); return { ok: false, error: 'Profil employ? introuvable. Contactez la RH.' }; }
+      if (!profile) { await supabase.auth.signOut(); return { ok: false, error: 'Profil employé introuvable. Contactez la RH.' }; }
       setUser(profile);
-      return { ok: true };
+      return { ok: true, mustChangePin: Boolean(payload.mustChangePin) };
     } catch {
-      return { ok: false, error: 'Serveur injoignable. V?rifiez votre connexion.' };
+      return { ok: false, error: 'Serveur injoignable. Vérifiez votre connexion.' };
     }
   };
   const logout = async () => {
-    // L'ordre importe : on ferme la session locale d'abord, pour que l'Ã©cran
-    // de connexion apparaisse mÃªme si l'appel rÃ©seau Ã©choue.
+    // L'ordre importe : on ferme la session locale d'abord, pour que l'écran
+    // de connexion apparaisse même si l'appel réseau échoue.
     setUser(null);
     clearAllSessions();
     try {
       await supabase.auth.signOut({ scope: 'local' });
     } catch {
-      /* le jeton local est dÃ©jÃ  purgÃ© */
+      /* le jeton local est déjà purgé */
     }
   };
 
-  // Expiration automatique : inactivitÃ© prolongÃ©e (prÃ©avis 60 s) ou durÃ©e
-  // maximale atteinte â€” la reconnexion est exigÃ©e dans les deux cas.
+  // Expiration automatique : inactivité prolongée (préavis 60 s) ou durée
+  // maximale atteinte — la reconnexion est exigée dans les deux cas.
   useSessionExpiry(user !== null && !loading, (reason: SessionExpiryReason) => {
     void logout();
     toast.info(
       reason === 'inactivity'
-        ? 'Session fermÃ©e aprÃ¨s inactivitÃ©. Reconnectez-vous.'
-        : 'Session fermÃ©e : durÃ©e maximale atteinte. Reconnectez-vous.',
+        ? 'Session fermée après inactivité. Reconnectez-vous.'
+        : 'Session fermée : durée maximale atteinte. Reconnectez-vous.',
     );
   });
 
@@ -837,13 +837,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     currentPassword: string,
     newPassword: string,
   ): Promise<AccountUpdateResult> => {
-    if (!user) return { ok: false, error: 'Session expirÃ©e. Reconnectez-vous.' };
-    // Personnel / gestionnaire : mot de passe gÃ©rÃ© UNIQUEMENT par la DAF
-    // (ParamÃ¨tres â†’ Comptes â†’ rÃ©initialiser). Eux ne peuvent pas le changer seuls.
+    if (!user) return { ok: false, error: 'Session expirée. Reconnectez-vous.' };
+    // Personnel / gestionnaire : mot de passe géré UNIQUEMENT par la DAF
+    // (Paramètres → Comptes → réinitialiser). Eux ne peuvent pas le changer seuls.
     if (user.role === 'personnel' || user.role === 'gestionnaire') {
       return {
         ok: false,
-        error: 'Mot de passe gÃ©rÃ© uniquement par la Direction (ParamÃ¨tres â†’ Comptes).',
+        error: 'Mot de passe géré uniquement par la Direction (Paramètres → Comptes).',
       };
     }
     if (!currentPassword) {
@@ -853,13 +853,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!newPassword || newPassword.length < minLength) {
       return {
         ok: false,
-        error: `Le nouveau mot de passe doit contenir au moins ${minLength} caractÃ¨res.`,
+        error: `Le nouveau mot de passe doit contenir au moins ${minLength} caractères.`,
       };
     }
     const key = user.username.trim().toLowerCase();
 
-    // Comptes auto-gÃ©rÃ©s : passage par le serveur â€” il vÃ©rifie l'ancien mot de passe,
-    // met Ã  jour l'identitÃ© Auth et garde l'empreinte historique alignÃ©e.
+    // Comptes auto-gérés : passage par le serveur — il vérifie l'ancien mot de passe,
+    // met à jour l'identité Auth et garde l'empreinte historique alignée.
     if (isSelfManagedRole(user.role) && isSupabaseConfigured) {
       const result = await postAdminJson('/api/auth/create-user?action=update-account', {
         currentPassword,
@@ -872,7 +872,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (isSupabaseConfigured) {
       // Supabase exige le mot de passe actuel : c'est lui qui refuse la
-      // modification sans connaÃ®tre l'ancien.
+      // modification sans connaître l'ancien.
       const { error: currentError } = await supabase.auth.signInWithPassword({
         email: authEmailFor(key),
         password: currentPassword,
@@ -881,11 +881,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       return error
-        ? { ok: false, error: 'Modification impossible. RÃ©essayez.' }
+        ? { ok: false, error: 'Modification impossible. Réessayez.' }
         : { ok: true };
     }
 
-    // Hors ligne : le compte dÃ©mo ou local est mis Ã  jour en mÃ©moire.
+    // Hors ligne : le compte démo ou local est mis à jour en mémoire.
     const demo = DEMO_ACCOUNTS[key];
     if (demo) {
       if (demo.password !== currentPassword) {
@@ -909,13 +909,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     currentPassword: string,
   ): Promise<AccountUpdateResult> => {
     if (!user || !isSelfManagedRole(user.role)) {
-      return { ok: false, error: 'Action rÃ©servÃ©e Ã  lâ€™Espace ISM, Ã  la RH et Ã  MIAMâ€™S MARKETS AND FOOD.' };
+      return { ok: false, error: 'Action réservée à l’Espace ISM, à la RH et à MIAM’S MARKETS AND FOOD.' };
     }
     const trimmed = normalizeUsername(newUsername);
     if (!isValidUsername(trimmed)) {
       return {
         ok: false,
-        error: 'Nom dâ€™utilisateur : 3 Ã  24 caractÃ¨res (lettres, chiffres, . _ -).',
+        error: 'Nom d’utilisateur : 3 à 24 caractères (lettres, chiffres, . _ -).',
       };
     }
     if (!currentPassword) {
@@ -923,18 +923,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const key = user.username.trim().toLowerCase();
     if (trimmed === key) {
-      return { ok: false, error: 'Choisissez un identifiant diffÃ©rent de lâ€™actuel.' };
+      return { ok: false, error: 'Choisissez un identifiant différent de l’actuel.' };
     }
 
     if (isSupabaseConfigured) {
-      // Le serveur met Ã  jour l'adresse Auth ET la fiche `users` : changer
+      // Le serveur met à jour l'adresse Auth ET la fiche `users` : changer
       // seulement l'adresse laisserait la connexion suivante sur l'ancien nom.
       const result = await postAdminJson<{ ok: boolean; username?: string; error?: string }>(
         '/api/auth/create-user?action=update-account',
         { currentPassword, newUsername: trimmed },
       );
       if (!result.ok) {
-        return { ok: false, error: result.error ?? 'Modification de lâ€™identifiant impossible.' };
+        return { ok: false, error: result.error ?? 'Modification de l’identifiant impossible.' };
       }
       const next = result.data?.username ?? trimmed;
       setUser((prev) =>
@@ -943,7 +943,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     }
 
-    // Hors ligne : registre dÃ©mo ou local, avec vÃ©rification du mot de passe.
+    // Hors ligne : registre démo ou local, avec vérification du mot de passe.
     const demo = DEMO_ACCOUNTS[key];
     if (demo) {
       if (demo.password !== currentPassword) {

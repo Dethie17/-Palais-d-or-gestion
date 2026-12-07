@@ -8,13 +8,16 @@ import {
   Download,
   History,
   Loader2,
+  Plus,
   QrCode,
   RefreshCw,
+  Save,
   ScanLine,
   Search,
   Settings,
   ShieldCheck,
   StopCircle,
+  Trash2,
   Users,
   UtensilsCrossed,
   Wallet,
@@ -34,10 +37,11 @@ import {
   formatTimeFr,
   monthStartIso,
   num,
+  shiftDate,
   statutRepasLabel,
   todayIso,
 } from '@/lib/dangote';
-import type { DangoteApiResponse, DangoteDashboard, DangoteEmploye, DangoteRepas } from '@/types/dangote';
+import type { DangoteApiResponse, DangoteDashboard, DangoteEmploye, DangoteMenu, DangoteRepas } from '@/types/dangote';
 import {
   Dialog,
   DialogContent,
@@ -61,6 +65,38 @@ import {
   StatusBadge,
 } from '@/components/dangote/DangoteUI';
 import DangoteAccountSettings from '@/components/dangote/DangoteAccountSettings';
+import DangoteMenuDialog from '@/components/dangote/DangoteMenuDialog';
+import DangoteCataloguePanel from '@/components/dangote/DangoteCataloguePanel';
+
+interface SettingsForm {
+  nomRestaurant: string;
+  devise: string;
+  heureOuverture: string;
+  heureFermeture: string;
+  prixStandard: string;
+  prixPremium: string;
+  subventionJour: string;
+  valeurTicket: string;
+  ticketsParTalon: string;
+  quotaRepasJour: string;
+  quotaRepasMois: string;
+  autoSubvention: boolean;
+}
+
+const emptySettings: SettingsForm = {
+  nomRestaurant: '',
+  devise: 'FCFA',
+  heureOuverture: '07:00',
+  heureFermeture: '17:00',
+  prixStandard: '1400',
+  prixPremium: '2300',
+  subventionJour: '750',
+  valeurTicket: '1400',
+  ticketsParTalon: '10',
+  quotaRepasJour: '1',
+  quotaRepasMois: '22',
+  autoSubvention: true,
+};
 
 const DangoteSuperviseurPage = () => {
   const { user } = useAuth();
@@ -90,6 +126,15 @@ const DangoteSuperviseurPage = () => {
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [historyEmployee, setHistoryEmployee] = useState<DangoteEmploye | null>(null);
 
+  const [menuDate, setMenuDate] = useState(todayIso());
+  const [menuEditor, setMenuEditor] = useState<{ open: boolean; type: 'standard' | 'premium'; menu: DangoteMenu | null }>({
+    open: false,
+    type: 'standard',
+    menu: null,
+  });
+  const [settingsForm, setSettingsForm] = useState<SettingsForm>(emptySettings);
+  const [savingSettings, setSavingSettings] = useState(false);
+
   const load = useCallback(async (silent = false) => {
     if (!entiteId) {
       setLoading(false);
@@ -113,6 +158,25 @@ const DangoteSuperviseurPage = () => {
   useEffect(() => {
     if (allowed) void load();
   }, [allowed, load]);
+
+  useEffect(() => {
+    const params = dashboard?.parametres;
+    if (!params) return;
+    setSettingsForm({
+      nomRestaurant: params.nom_restaurant ?? '',
+      devise: params.devise ?? 'FCFA',
+      heureOuverture: params.heure_ouverture ?? '07:00',
+      heureFermeture: params.heure_fermeture ?? '17:00',
+      prixStandard: String(params.prix_standard ?? ''),
+      prixPremium: String(params.prix_premium ?? ''),
+      subventionJour: String(params.subvention_jour ?? ''),
+      valeurTicket: String(params.valeur_ticket ?? ''),
+      ticketsParTalon: String(params.tickets_par_talon ?? ''),
+      quotaRepasJour: String(params.quota_repas_jour ?? ''),
+      quotaRepasMois: String(params.quota_repas_mois ?? ''),
+      autoSubvention: params.auto_subvention !== false,
+    });
+  }, [dashboard?.parametres]);
 
   useEffect(() => () => {
     if (scannerRef.current && scannerStartedRef.current) {
@@ -145,6 +209,60 @@ const DangoteSuperviseurPage = () => {
     const menu = todayMenus.find((item) => item.type_repas === type);
     if (menu) return num(menu.prix);
     return num(type === 'premium' ? parametres?.prix_premium : parametres?.prix_standard);
+  };
+
+  const menuFor = (type: 'standard' | 'premium') =>
+    (dashboard?.menus ?? []).find((menu) => menu.date_jour === menuDate && menu.type_repas === type) ?? null;
+
+  const platsForMenu = (menu: DangoteMenu | null) => {
+    if (!menu) return [];
+    const ids = new Set(
+      (dashboard?.menuPlats ?? []).filter((row) => row.menu_id === menu.id).map((row) => row.plat_id),
+    );
+    return (dashboard?.plats ?? []).filter((plat) => ids.has(plat.id));
+  };
+
+  const openMenuEditor = (type: 'standard' | 'premium') => {
+    setMenuEditor({ open: true, type, menu: menuFor(type) });
+  };
+
+  const deleteMenu = async (menu: DangoteMenu) => {
+    if (!window.confirm(`Supprimer le menu « ${menu.titre} » du ${formatDateFr(menu.date_jour)} ?`)) return;
+    try {
+      await dangoteApi('menu.delete', { entiteId, id: menu.id });
+      toast.success('Menu supprimé.');
+      await load(true);
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
+  const saveSettings = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSavingSettings(true);
+    try {
+      await dangoteApi('settings.save', {
+        entiteId,
+        nomRestaurant: settingsForm.nomRestaurant,
+        devise: settingsForm.devise,
+        heureOuverture: settingsForm.heureOuverture,
+        heureFermeture: settingsForm.heureFermeture,
+        prixStandard: settingsForm.prixStandard,
+        prixPremium: settingsForm.prixPremium,
+        subventionJour: settingsForm.subventionJour,
+        valeurTicket: settingsForm.valeurTicket,
+        ticketsParTalon: settingsForm.ticketsParTalon,
+        quotaRepasJour: settingsForm.quotaRepasJour,
+        quotaRepasMois: settingsForm.quotaRepasMois,
+        autoSubvention: settingsForm.autoSubvention,
+      });
+      toast.success('Paramètres enregistrés.');
+      await load(true);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSavingSettings(false);
+    }
   };
 
   const employeeToday = useMemo(() => {
@@ -382,8 +500,7 @@ const DangoteSuperviseurPage = () => {
             <div>
               <p className="text-sm font-black text-amber-900">Budget cantine à surveiller</p>
               <p className="text-xs text-amber-700">
-                Solde disponible : {formatMoney(budgetSolde, devise)}
-                {budgetSeuil > 0 ? ` · seuil d’alerte ${formatMoney(budgetSeuil, devise)}` : ''}. Contactez la RH pour garantir les subventions.
+                Solde disponible : {formatMoney(budgetSolde, devise)}.
               </p>
             </div>
           </div>
@@ -402,6 +519,7 @@ const DangoteSuperviseurPage = () => {
           <TabsTrigger value="validation" className="gap-1.5"><ScanLine className="h-4 w-4" /> Validation</TabsTrigger>
           <TabsTrigger value="commandes" className="gap-1.5"><UtensilsCrossed className="h-4 w-4" /> Commandes du jour</TabsTrigger>
           <TabsTrigger value="employes" className="gap-1.5"><Users className="h-4 w-4" /> Employés</TabsTrigger>
+          <TabsTrigger value="menus" className="gap-1.5"><UtensilsCrossed className="h-4 w-4" /> Menus &amp; catalogue</TabsTrigger>
           <TabsTrigger value="rapports" className="gap-1.5"><CalendarDays className="h-4 w-4" /> Rapports</TabsTrigger>
           <TabsTrigger value="parametres" className="gap-1.5"><Settings className="h-4 w-4" /> Paramètres</TabsTrigger>
         </TabsList>
@@ -721,6 +839,88 @@ const DangoteSuperviseurPage = () => {
           </Panel>
         </TabsContent>
 
+        <TabsContent value="menus" className="space-y-4">
+          <Panel
+            title="Menus du jour"
+            description="Composez les menus standard et premium servis au comptoir."
+            actions={
+              <div className="flex flex-wrap items-end gap-2">
+                <button className={secondaryButtonClass} onClick={() => setMenuDate(shiftDate(menuDate, -1))} type="button">
+                  Précédent
+                </button>
+                <Field label="Date">
+                  <input type="date" className={`${inputClass} w-40`} value={menuDate} onChange={(event) => setMenuDate(event.target.value)} />
+                </Field>
+                <button className={secondaryButtonClass} onClick={() => setMenuDate(shiftDate(menuDate, 1))} type="button">
+                  Suivant
+                </button>
+                <button className={secondaryButtonClass} onClick={() => setMenuDate(todayIso())} type="button">
+                  Aujourd’hui
+                </button>
+                <button className={primaryButtonClass} onClick={() => openMenuEditor('standard')}>
+                  <Plus className="h-4 w-4" /> Menu standard
+                </button>
+                <button className={primaryButtonClass} onClick={() => openMenuEditor('premium')}>
+                  <Plus className="h-4 w-4" /> Menu premium
+                </button>
+              </div>
+            }
+          >
+            <div className="grid gap-4 md:grid-cols-2">
+              {(['standard', 'premium'] as const).map((type) => {
+                const menu = menuFor(type);
+                const plats = platsForMenu(menu);
+                const active = Boolean(menu?.actif);
+                return (
+                  <div key={type} className="rounded-2xl border border-slate-200 bg-gradient-to-b from-white to-slate-50/60 p-4 shadow-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">{type} · {type === 'premium' ? 'Repas supérieur' : 'Repas standard'}</p>
+                        <p className="mt-0.5 truncate text-base font-black text-slate-900">{menu?.titre ?? `Menu ${type}`}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {menu ? formatMoney(menu.prix, devise) : `Prix par défaut : ${formatMoney(type === 'premium' ? parametres?.prix_premium ?? 2300 : parametres?.prix_standard ?? 1400, devise)}`}
+                        </p>
+                      </div>
+                      <StatusBadge tone={active ? 'green' : menu ? 'slate' : 'amber'}>{menu ? (active ? 'Actif' : 'Inactif') : 'Absent'}</StatusBadge>
+                    </div>
+                    <div className="mt-3 min-h-[84px] rounded-2xl border border-dashed border-slate-200 bg-white/70 p-3">
+                      {plats.length === 0 ? (
+                        <EmptyState title="Aucun plat composé" description="Ajoutez des plats du catalogue pour ce menu." />
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {plats.map((plat) => (
+                            <span key={plat.id} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800">
+                              {plat.nom}
+                              <span className="font-black text-slate-900">{formatMoney(plat.prix, devise)}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button className={primaryButtonClass} onClick={() => openMenuEditor(type)}>
+                        {menu ? 'Modifier le menu' : 'Créer le menu'}
+                      </button>
+                      {menu ? (
+                        <button className={dangerButtonClass} onClick={() => void deleteMenu(menu)}>
+                          <Trash2 className="h-4 w-4" /> Supprimer
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Panel>
+
+          <DangoteCataloguePanel
+            entiteId={entiteId}
+            categories={dashboard?.categories ?? []}
+            plats={dashboard?.plats ?? []}
+            onChanged={() => void load(true)}
+          />
+        </TabsContent>
+
         <TabsContent value="rapports" className="space-y-4">
           <Panel
             title="Rapport du jour"
@@ -803,14 +1003,83 @@ const DangoteSuperviseurPage = () => {
 
         <TabsContent value="parametres" className="space-y-4">
           <DangoteAccountSettings />
+
+          <Panel title="Paramètres du restaurant" description="Prix, quotas et horaires du service.">
+            <form onSubmit={saveSettings} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <Field label="Nom du restaurant">
+                  <input className={inputClass} value={settingsForm.nomRestaurant} onChange={(event) => setSettingsForm((current) => ({ ...current, nomRestaurant: event.target.value }))} required />
+                </Field>
+                <Field label="Devise">
+                  <input className={inputClass} value={settingsForm.devise} onChange={(event) => setSettingsForm((current) => ({ ...current, devise: event.target.value }))} required />
+                </Field>
+                <Field label="Heure d’ouverture">
+                  <input type="time" className={inputClass} value={settingsForm.heureOuverture} onChange={(event) => setSettingsForm((current) => ({ ...current, heureOuverture: event.target.value }))} />
+                </Field>
+                <Field label="Heure de fermeture">
+                  <input type="time" className={inputClass} value={settingsForm.heureFermeture} onChange={(event) => setSettingsForm((current) => ({ ...current, heureFermeture: event.target.value }))} />
+                </Field>
+                <Field label="Prix standard (FCFA)">
+                  <input type="number" min={0} className={inputClass} value={settingsForm.prixStandard} onChange={(event) => setSettingsForm((current) => ({ ...current, prixStandard: event.target.value }))} />
+                </Field>
+                <Field label="Prix premium (FCFA)">
+                  <input type="number" min={0} className={inputClass} value={settingsForm.prixPremium} onChange={(event) => setSettingsForm((current) => ({ ...current, prixPremium: event.target.value }))} />
+                </Field>
+                <Field label="Subvention journalière (FCFA)">
+                  <input type="number" min={0} className={inputClass} value={settingsForm.subventionJour} onChange={(event) => setSettingsForm((current) => ({ ...current, subventionJour: event.target.value }))} />
+                </Field>
+                <Field label="Valeur du ticket (FCFA)">
+                  <input type="number" min={0} className={inputClass} value={settingsForm.valeurTicket} onChange={(event) => setSettingsForm((current) => ({ ...current, valeurTicket: event.target.value }))} />
+                </Field>
+                <Field label="Tickets par talon">
+                  <input type="number" min={1} className={inputClass} value={settingsForm.ticketsParTalon} onChange={(event) => setSettingsForm((current) => ({ ...current, ticketsParTalon: event.target.value }))} />
+                </Field>
+                <Field label="Repas subventionnés / jour">
+                  <input type="number" min={1} className={inputClass} value={settingsForm.quotaRepasJour} onChange={(event) => setSettingsForm((current) => ({ ...current, quotaRepasJour: event.target.value }))} />
+                </Field>
+                <Field label="Repas subventionnés / mois">
+                  <input type="number" min={1} className={inputClass} value={settingsForm.quotaRepasMois} onChange={(event) => setSettingsForm((current) => ({ ...current, quotaRepasMois: event.target.value }))} />
+                </Field>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-slate-300 text-green-700 focus:ring-green-600"
+                  checked={settingsForm.autoSubvention}
+                  onChange={(event) => setSettingsForm((current) => ({ ...current, autoSubvention: event.target.checked }))}
+                />
+                  Appliquer automatiquement la subvention dans la limite des quotas
+              </label>
+              <div className="flex justify-end">
+                <button type="submit" className={primaryButtonClass} disabled={savingSettings}>
+                  {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  Enregistrer les paramètres
+                </button>
+              </div>
+            </form>
+          </Panel>
         </TabsContent>
       </Tabs>
+
+      <DangoteMenuDialog
+        open={menuEditor.open}
+        onOpenChange={(open) => setMenuEditor((current) => ({ ...current, open }))}
+        entiteId={entiteId}
+        dateJour={menuDate}
+        typeRepas={menuEditor.type}
+        menu={menuEditor.menu}
+        menuPlats={dashboard?.menuPlats ?? []}
+        plats={dashboard?.plats ?? []}
+        categories={dashboard?.categories ?? []}
+        defaultPrix={Number(menuEditor.type === 'premium' ? parametres?.prix_premium ?? 2300 : parametres?.prix_standard ?? 1400)}
+        onSaved={() => void load(true)}
+      />
 
       <Dialog open={Boolean(historyEmployee)} onOpenChange={(open) => { if (!open) setHistoryEmployee(null); }}>
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Historique comptable ? {employeeName(historyEmployee)}</DialogTitle>
-            <DialogDescription>{historyEmployee?.matricule} ? {historyEmployee?.service ?? 'Sans service'} ? Suivi des repas consomm?s et retenues salaire.</DialogDescription>
+            <DialogDescription>{historyEmployee?.matricule} — {historyEmployee?.service ?? 'Sans service'} — Suivi des repas consommés et retenues salaire.</DialogDescription>
           </DialogHeader>
           {(() => {
             const rows = historyEmployee ? repas.filter((row) => row.employe_id === historyEmployee.id) : [];
@@ -821,12 +1090,12 @@ const DangoteSuperviseurPage = () => {
             return (
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-4">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Repas valid?s</p><p className="mt-1 text-lg font-bold text-slate-900">{valides.length}</p></div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Repas validés</p><p className="mt-1 text-lg font-bold text-slate-900">{valides.length}</p></div>
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Valeur repas</p><p className="mt-1 text-lg font-bold text-slate-900">{formatMoney(totalPrix, devise)}</p></div>
                   <div className="rounded-xl border border-green-200 bg-green-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-green-700">Subvention Dangote</p><p className="mt-1 text-lg font-bold text-green-800">{formatMoney(totalSubvention, devise)}</p></div>
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Retenue salaire</p><p className="mt-1 text-lg font-bold text-amber-800">{formatMoney(totalRetenue, devise)}</p></div>
                 </div>
-                {rows.length === 0 ? <EmptyState title="Aucun repas enregistr?" description="Cet employ? n'a pas encore de consommation enregistr?e." /> : (
+                {rows.length === 0 ? <EmptyState title="Aucun repas enregistré" description="Cet employé n'a pas encore de consommation enregistrée." /> : (
                   <div className="overflow-x-auto rounded-xl border border-slate-200">
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -837,7 +1106,7 @@ const DangoteSuperviseurPage = () => {
                           <th className="px-3 py-2">Subvention</th>
                           <th className="px-3 py-2">Retenue salari?</th>
                           <th className="px-3 py-2">Statut</th>
-                          <th className="px-3 py-2">R?f.</th>
+                          <th className="px-3 py-2">Réf.</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -855,7 +1124,7 @@ const DangoteSuperviseurPage = () => {
                       </tbody>
                       <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-800">
                         <tr>
-                          <td className="px-3 py-2" colSpan={2}>Total (repas valid?s)</td>
+                          <td className="px-3 py-2" colSpan={2}>Total (repas validés)</td>
                           <td className="px-3 py-2">{formatMoney(totalPrix, devise)}</td>
                           <td className="px-3 py-2 text-green-700">{formatMoney(totalSubvention, devise)}</td>
                           <td className="px-3 py-2 text-amber-700">{formatMoney(totalRetenue, devise)}</td>
@@ -865,7 +1134,7 @@ const DangoteSuperviseurPage = () => {
                     </table>
                   </div>
                 )}
-                <p className="text-xs text-slate-500">La retenue salari? correspond au montant ? d?duire du salaire apr?s subvention Dangote. Les repas refus?s ne sont pas comptabilis?s dans les totaux.</p>
+                <p className="text-xs text-slate-500">La retenue salarié correspond au montant à déduire du salaire après subvention Dangote. Les repas refusés ne sont pas comptabilisés dans les totaux.</p>
               </div>
             );
           })()}

@@ -32,10 +32,10 @@ export const ROLE_PAGES: Record<UserRole, PageName[]> = {
   // Caissier : POS uniquement (caisse, scan QR élève). « Mon compte » retiré.
   gestionnaire: ['pos', 'paymentsuccess', 'paymentfailure'],
   // Espace ISM : pilotage + suivi uniquement (sans menus/paramètres/établissements)
-  admin: [...ISM_PAGES, 'dangote-rh', 'dangote-import-employes', 'dangote-budget-recharge', 'paymentsuccess', 'paymentfailure'],
-  // DCH Dangote : gestion employés, achats de talons, crédit repas.
+  admin: [...ISM_PAGES, 'dangote-rh', 'dangote-import-employes', 'dangote-budget-recharge', 'dangote-codes-pin', 'paymentsuccess', 'paymentfailure'],
+  // DCH Dangote : gestion employés, achats de talons, crédit repas, codes PIN.
   // La page « Entités » est retirée de TOUT l'espace Dangote.
-  rh: ['dangote-rh', 'dangote-qrgallery', 'dangote-import-employes', 'dangote-budget-recharge', 'profile', 'paymentsuccess', 'paymentfailure'],
+  rh: ['dangote-rh', 'dangote-qrgallery', 'dangote-import-employes', 'dangote-budget-recharge', 'dangote-codes-pin', 'profile', 'paymentsuccess', 'paymentfailure'],
   'superviseur-dangote': ['dangote-superviseur', 'profile', 'paymentsuccess', 'paymentfailure'],
   'employe-dangote': ['dangote-employe', 'profile', 'paymentsuccess', 'paymentfailure'],
 };
@@ -99,4 +99,5 @@ export const PAGE_LABEL: Record<PageName, string> = {
   'dangote-qrgallery': 'Gallerie QR Code',
   'dangote-import-employes': 'Import employés Dangote',
   'dangote-budget-recharge': 'Recharge budget Dangote',
+  'dangote-codes-pin': 'Codes PIN employés',
 };

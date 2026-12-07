@@ -50,6 +50,7 @@ const DangoteEmployePage = lazy(() => import('./pages/DangoteEmployePage'));
 const DangoteQrGalleryPage = lazy(() => import('./pages/DangoteQrGalleryPage'));
 const DangoteImportEmployees = lazy(() => import('./pages/DangoteImportEmployees'));
 const DangoteBudgetRecharge = lazy(() => import('./pages/DangoteBudgetRecharge'));
+const DangoteCodesPinPage = lazy(() => import('./pages/DangoteCodesPinPage'));
 
 function PageLoader() {
   return (
@@ -276,7 +277,7 @@ function AppContent() {
       case 'dangote-rh':
         return <DangoteRhPage onNavigate={navigateTo} />;
       case 'dangote-superviseur':
-        return <DangoteSuperviseurPage onNavigate={navigateTo} />;
+        return <DangoteSuperviseurPage />;
       case 'dangote-employe':
         return <DangoteEmployePage onNavigate={navigateTo} />;
       case 'dangote-qrgallery':
@@ -285,6 +286,8 @@ function AppContent() {
         return <DangoteImportEmployees onNavigate={navigateTo} />;
       case 'dangote-budget-recharge':
         return <DangoteBudgetRecharge onNavigate={navigateTo} />;
+      case 'dangote-codes-pin':
+        return <DangoteCodesPinPage />;
       case 'establishments':
         return <EstablishmentsPage />;
       case 'settings':

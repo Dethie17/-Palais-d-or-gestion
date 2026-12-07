@@ -84,7 +84,8 @@ export type PageName =
   | 'dangote-employe'
   | 'dangote-qrgallery'
   | 'dangote-import-employes'
-  | 'dangote-budget-recharge';
+  | 'dangote-budget-recharge'
+  | 'dangote-codes-pin';
 
 // ---------- O RESTO — modèle issu du cahier des charges ----------
 
