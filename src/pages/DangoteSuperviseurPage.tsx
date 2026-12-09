@@ -1022,7 +1022,7 @@ const DangoteSuperviseurPage = () => {
 
         <TabsContent value="parametres" className="space-y-4">
           <DangoteAccountSettings />
-          <DangoteAgentAccountsPanel />
+          <DangoteAgentAccountsPanel role="agent-miams" />
 
           <Panel title="Paramètres du restaurant" description="Prix, quotas et horaires du service.">
             <form onSubmit={saveSettings} className="space-y-4">

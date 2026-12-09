@@ -30,7 +30,7 @@ import { normalizeUsername, isValidUsername, STAFF_SIGNUP_FLAG } from '../_lib/u
 import { personalQrToken } from '../_lib/qrToken.js';
 import { insertUserProfile, legacyPasswordHash } from '../_lib/profile.js';
 import { authEmailForUser, findAuthUserByEmail } from '../_lib/parentAuth.js';
-import { requireRole, CREATE_USER_ROLES, DELETE_USER_ROLES, UPDATE_ACCOUNT_ROLES, type Caller } from '../_lib/session.js';
+import { requireRole, callerMayCreateAgentRole, CREATE_USER_ROLES, DELETE_USER_ROLES, UPDATE_ACCOUNT_ROLES, type Caller } from '../_lib/session.js';
 import { enforceKeyRateLimit } from '../_lib/rateLimit.js';
 import {
   handlePreflight,
@@ -293,12 +293,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   if (isDangoteRole && !entiteId) {
     return sendError(res, 400, 'Entité requise pour un rôle Dangote.');
   }
-  // La DCH et le superviseur MIAM'S créent uniquement les agents de terrain
-  // de LEUR entité. Les comptes de direction restent réservés à l'admin.
-  const AGENT_ROLES: Role[] = ['agent-dangote', 'agent-miams'];
+  // Chaque espace crée uniquement son agent de terrain, dans SON entité :
+  // DCH → Agent Dangote ; MIAM'S → Agent MIAM'S. Les comptes de direction
+  // restent réservés à l'admin.
   if (caller.role === 'superviseur-dangote' || caller.role === 'rh') {
-    if (!AGENT_ROLES.includes(role)) {
-      return sendError(res, 403, 'Seuls les comptes Agent Dangote et Agent MIAM\'S peuvent être créés depuis cet espace.');
+    if (!callerMayCreateAgentRole(caller.role, role)) {
+      return sendError(
+        res,
+        403,
+        caller.role === 'rh'
+          ? 'La DCH crée uniquement les comptes Agent Dangote.'
+          : 'MIAM\'S crée uniquement les comptes Agent MIAM\'S.',
+      );
     }
     if (!caller.entiteId || caller.entiteId !== entiteId) {
       return sendError(res, 403, 'Entité non autorisée.');

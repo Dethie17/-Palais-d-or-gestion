@@ -7,6 +7,7 @@ import type {
   DangoteCategorie,
   DangoteDashboard,
   DangoteEmploye,
+  DangoteEntree,
   DangoteFacture,
   DangoteLedger,
   DangoteMenu,
@@ -63,6 +64,26 @@ export function formatTimeFr(value: string | null | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+
+export function formatDateTimeFr(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function historyMonthLabel(month: string): string {
+  const date = new Date(`${month.slice(0, 7)}-01T12:00:00`);
+  if (Number.isNaN(date.getTime())) return month;
+  const label = date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 export function formatMoney(value: number | string | null | undefined, devise = 'FCFA'): string {
@@ -416,6 +437,121 @@ export async function fetchDangoteEmployeePortal(
     schemaReady,
     error: schemaReady ? null : 'Module Dangote Pro non installé. Exécutez supabase-dangote-pro.sql dans Supabase.',
   };
+}
+
+export interface DangoteEmployeeHistory {
+  repas: DangoteRepas[];
+  entrees: DangoteEntree[];
+  error: string | null;
+}
+
+export async function fetchDangoteEmployeeHistory(
+  entiteId: string,
+  employeId: string,
+): Promise<DangoteEmployeeHistory> {
+  const [repas, entrees] = await Promise.all([
+    rows<DangoteRepas>(
+      supabase
+        .from('dangote_repas')
+        .select('*')
+        .eq('entite_id', entiteId)
+        .eq('employe_id', employeId)
+        .order('date_jour', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(5000),
+    ),
+    rows<DangoteEntree>(
+      supabase
+        .from('dangote_entrees')
+        .select('*')
+        .eq('entite_id', entiteId)
+        .eq('employe_id', employeId)
+        .order('date_jour', { ascending: false })
+        .limit(5000),
+    ),
+  ]);
+
+  const error = repas.error ?? entrees.error;
+  if (error) {
+    return {
+      repas: [],
+      entrees: [],
+      error: isDangoteSchemaMissing(error)
+        ? 'Module Dangote Pro non installé. Exécutez supabase-dangote-bon-20.sql dans Supabase.'
+        : error.message ?? 'Impossible de charger l’historique.',
+    };
+  }
+
+  return { repas: repas.rows, entrees: entrees.rows, error: null };
+}
+
+export function dangoteEmployeeHistoryCsvLines(
+  employe: Pick<DangoteEmploye, 'nom' | 'prenom' | 'matricule' | 'service'>,
+  repas: DangoteRepas[],
+  entrees: DangoteEntree[],
+): string[][] {
+  const entryByDate = new Map(entrees.map((entree) => [entree.date_jour, entree]));
+  const valides = repas.filter((item) => item.statut === 'valide');
+  const totalValides = valides.length;
+  const validesParMois = new Map<string, number>();
+  for (const item of valides) {
+    const month = item.date_jour.slice(0, 7);
+    validesParMois.set(month, (validesParMois.get(month) ?? 0) + 1);
+  }
+
+  const lines: string[][] = [[
+    'Nom',
+    'Prénom',
+    'Matricule',
+    'Service',
+    'Mois',
+    'Mois (libellé)',
+    'Date',
+    'Heure',
+    'Type',
+    'Prix',
+    'Subvention',
+    'Retenue',
+    'Statut',
+    'Référence',
+    'Entrée scannée le',
+    'Entrée scannée par',
+    'Validé par',
+    'Annulé le',
+    'Motif annulation',
+    'Repas validés du mois',
+    'Total repas validés',
+  ]];
+
+  for (const item of repas) {
+    const month = item.date_jour.slice(0, 7);
+    const entry = entryByDate.get(item.date_jour);
+    lines.push([
+      employe.nom,
+      employe.prenom,
+      employe.matricule,
+      employe.service ?? '',
+      month,
+      historyMonthLabel(month),
+      item.date_jour,
+      formatTimeFr(item.created_at),
+      item.type_repas === 'premium' ? 'Premium' : 'Standard',
+      String(item.prix),
+      String(item.subvention_appliquee),
+      String(item.retenue_salaire),
+      item.statut === 'valide' ? 'Validé' : 'Annulé',
+      item.reference ?? '',
+      entry?.scanne_le ? formatDateTimeFr(entry.scanne_le) : '',
+      entry?.scanne_par_username ?? '',
+      item.superviseur_username ?? '',
+      item.annule_le ? formatDateTimeFr(item.annule_le) : '',
+      item.motif_annulation ?? '',
+      String(validesParMois.get(month) ?? 0),
+      String(totalValides),
+    ]);
+  }
+
+  return lines;
 }
 
 export function downloadCsv(filename: string, lines: string[][]): void {

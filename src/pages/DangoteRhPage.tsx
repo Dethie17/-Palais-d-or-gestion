@@ -7,6 +7,7 @@ import {
   CreditCard,
   Download,
   FileText,
+  History,
   LayoutDashboard,
   Loader2,
   Pencil,
@@ -79,6 +80,7 @@ import {
 import DangoteAccountSettings from '@/components/dangote/DangoteAccountSettings';
 import DangoteAgentAccountsPanel from '@/components/dangote/DangoteAgentAccountsPanel';
 import DangoteEmployeeDialog from '@/components/dangote/DangoteEmployeeDialog';
+import DangoteEmployeeHistoryDialog from '@/components/dangote/DangoteEmployeeHistoryDialog';
 import DangoteCardRechargeDialog from '@/components/dangote/DangoteCardRechargeDialog';
 import DangoteDepositDialog from '@/components/dangote/DangoteDepositDialog';
 import DangoteMenuDialog from '@/components/dangote/DangoteMenuDialog';
@@ -153,6 +155,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
     menu: null,
   });
   const [qrEmployee, setQrEmployee] = useState<DangoteEmploye | null>(null);
+  const [historyEmployee, setHistoryEmployee] = useState<DangoteEmploye | null>(null);
   const [cardRecharge, setCardRecharge] = useState<{ open: boolean; employe: DangoteEmploye | null }>({
     open: false,
     employe: null,
@@ -628,7 +631,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
         <TabsContent value="employes" className="space-y-4">
           <Panel
             title={`Employés (${employes.length})`}
-            description="Fiches, plafonds, bons de repas et QR individuels."
+            description="Fiches, plafonds, bons de repas et historique complet de consommation."
             actions={
               <>
                 <input
@@ -671,7 +674,14 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
                               {employeeInitials(employe)}
                             </span>
                             <div>
-                              <p className="font-bold text-slate-800">{employeeName(employe)}</p>
+                              <button
+                                type="button"
+                                className="text-left font-bold text-slate-800 hover:text-emerald-700 hover:underline"
+                                title="Voir l’historique complet de consommation"
+                                onClick={() => setHistoryEmployee(employe)}
+                              >
+                                {employeeName(employe)}
+                              </button>
                               <p className="text-xs text-slate-500">{employe.matricule}</p>
                             </div>
                           </div>
@@ -706,6 +716,9 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
                         </td>
                         <td className="px-3 py-2">
                           <div className="flex flex-wrap justify-end gap-1">
+                            <button className={secondaryButtonClass} title="Historique de consommation" onClick={() => setHistoryEmployee(employe)}>
+                              <History className="h-4 w-4" />
+                            </button>
                             <button className={secondaryButtonClass} title="Modifier" onClick={() => setEmployeeEditor({ open: true, employe })}>
                               <Pencil className="h-4 w-4" />
                             </button>
@@ -973,7 +986,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
         </TabsContent>
 
         <TabsContent value="parametres" className="space-y-4">
-          <DangoteAgentAccountsPanel />
+          <DangoteAgentAccountsPanel role="agent-dangote" />
           <DangoteAccountSettings />
         </TabsContent>
       </Tabs>
@@ -1029,6 +1042,15 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
         entiteId={entiteId}
         employe={cardRecharge.employe}
         onDone={() => void load(true)}
+      />
+
+      <DangoteEmployeeHistoryDialog
+        open={Boolean(historyEmployee)}
+        onOpenChange={(open) => {
+          if (!open) setHistoryEmployee(null);
+        }}
+        employe={historyEmployee}
+        devise={devise}
       />
     </div>
   );

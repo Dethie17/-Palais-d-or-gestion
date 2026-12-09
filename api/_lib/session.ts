@@ -47,6 +47,14 @@ export const ADMIN_ONLY: AppRole[] = ['admin'];
 export const UPDATE_ACCOUNT_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'];
 /** Création de comptes : la Direction, la DCH et le back-office MIAM'S Dangote. */
 export const CREATE_USER_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote'];
+
+export function callerMayCreateAgentRole(callerRole: AppRole, targetRole: AppRole): boolean {
+  if (targetRole !== 'agent-dangote' && targetRole !== 'agent-miams') return false;
+  if (callerRole === 'admin') return true;
+  if (callerRole === 'rh') return targetRole === 'agent-dangote';
+  if (callerRole === 'superviseur-dangote') return targetRole === 'agent-miams';
+  return false;
+}
 /** Rôles autorisés à valider un paiement ou servir une commande. */
 export const STAFF_OR_ADMIN: AppRole[] = ['admin', 'personnel', 'gestionnaire'];
 /**
