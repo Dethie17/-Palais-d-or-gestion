@@ -3,8 +3,8 @@ import { useResto } from '@/context/RestoContext';
 import type { Child } from '@/types/menu';
 import { isValidSnPhone } from '@/lib/wave';
 import {
-  moisSuivant, labelMois, debutDeMoisIso, selectionConsecutive, etatMoisPourAbonnements, cleMois,
-  type MoisAvecEtat, type MoisCle,
+  moisSuivant, labelMois, debutDeMoisIso, etatMoisMultiEnfants, cleMois,
+  type MoisAvecEtatGroupe, type MoisCle,
 } from '@/lib/aboMois';
 import { cycleOfClass, CYCLE_LABEL } from '@/lib/schoolCycles';
 import { ABO_OFFICIAL, officialAboForCycle, officialPrice, type AboId } from '@/lib/aboTariffs';
@@ -75,7 +75,10 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
       disponibles.push({ cle, label: labelMois(cle) });
       cle = moisSuivant(cle, 1);
     }
-    return etatMoisPourAbonnements(subsOfChildren, paidSubIds, disponibles);
+    const parEnfant = childIds.map((childId) =>
+      subsOfChildren.filter((s) => s.childId === childId),
+    );
+    return etatMoisMultiEnfants(parEnfant, paidSubIds, disponibles);
   }, [subsOfChildren, paidSubIds, kids, childIds, parentProfileOf]);
 
   useEffect(() => {
@@ -105,12 +108,12 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
     setSelected((prev) => [...prev, cle].sort());
   };
 
-  const liberer = (m: MoisAvecEtat) => {
+  const liberer = (m: MoisAvecEtatGroupe) => {
     setNotice('');
     setError('');
-    if (!m.attenteSubId) return;
+    if (m.attenteSubIds.length === 0) return;
     try {
-      cancelSubscription(m.attenteSubId);
+      m.attenteSubIds.forEach((subId) => cancelSubscription(subId));
       setNotice('Réservation en attente annulée — le mois est de nouveau disponible.');
     } catch (e) {
       const t = e instanceof Error ? e.message : 'Annulation impossible.';
@@ -127,6 +130,10 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
     }
     if (selected.length === 0) {
       setError('Sélectionnez au moins un mois à payer.');
+      return;
+    }
+    if (selected.some((cle) => months.find((m) => m.cle === cle)?.etat !== 'libre')) {
+      setError('Un mois sélectionné n’est pas libre pour tous les enfants. Vérifiez la sélection.');
       return;
     }
     if (!isValidSnPhone(phone)) {
@@ -199,14 +206,22 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
                     ? 'border-slate-100 bg-slate-50 text-slate-400'
                     : m.etat === 'attente'
                       ? 'border-amber-200 bg-amber-50 text-amber-700'
-                      : checked ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-700'}`}
+                      : m.etat === 'partiel'
+                        ? 'border-amber-200 bg-amber-50/40 text-amber-800'
+                        : checked ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-700'}`}
                 >
                   <button
                     type="button"
                     onClick={() => { if (selectable) toggleMois(m.cle); }}
                     disabled={!selectable}
                     aria-pressed={checked}
-                    aria-label={m.etat === 'paye' ? `${m.label} déjà payé` : m.etat === 'attente' ? `${m.label} en attente` : `Choisir ${m.label} — impayé`}
+                    aria-label={m.etat === 'paye'
+                      ? `${m.label} déjà payé`
+                      : m.etat === 'attente'
+                        ? `${m.label} en attente`
+                        : m.etat === 'partiel'
+                          ? `${m.label} partiellement payé — décochez l’enfant couvert pour régler l’autre`
+                          : `Choisir ${m.label} — impayé`}
                     className="flex items-center gap-2 min-w-0 flex-1 text-left disabled:cursor-not-allowed"
                   >
                     <span className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 ${!selectable && !checked ? 'border-slate-200' : checked ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300'}`}>
@@ -228,6 +243,15 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
                       <X className="w-3 h-3" /> En attente
                     </button>
                   )}
+                  {m.etat === 'partiel' && (
+                    <span
+                      data-testid={`abo-partiel-${m.cle}`}
+                      title="Déjà couvert pour un enfant, pas pour tous : décochez l’enfant couvert pour régler les autres."
+                      className="text-[9px] font-black text-amber-800 whitespace-nowrap"
+                    >
+                      Partiel
+                    </span>
+                  )}
                   {libre && !checked && (
                     <span
                       data-testid={`abo-impaye-${m.cle}`}
@@ -243,6 +267,12 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
               );
             })}
           </div>
+          {months.some((m) => m.etat === 'partiel') && (
+            <p className="text-[11px] font-semibold text-amber-800 mt-1">
+              Un mois « Partiel » est déjà réglé pour un enfant mais pas pour tous : décochez l’enfant couvert
+              pour régler l’autre sans le payer deux fois.
+            </p>
+          )}
           {notice && <p className="text-xs font-bold text-emerald-700 mt-1">{notice}</p>}
         </div>
       </div>

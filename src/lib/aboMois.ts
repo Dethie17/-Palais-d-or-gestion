@@ -168,3 +168,50 @@ export function etatMoisPourAbonnements(
       : { cle: m.cle, label: m.label, etat: 'libre' as EtatMois, attenteSubId: null };
   });
 }
+
+/**
+ * État des mois pour un paiement MULTI-ENFANTS.
+ *
+ * Un paiement groupé couvre tous les enfants sélectionnés : un mois ne peut
+ * donc être proposé que s'il est libre pour chacun d'eux, et il n'est « payé »
+ * que si TOUS sont couverts par un abonnement réglé. Sinon le mois est
+ * « partiel » (certains enfants couverts, d'autres non) : le parent doit
+ * décocher l'enfant déjà couvert pour régler l'autre, jamais payer deux fois
+ * le même mois.
+ */
+export type EtatMoisGroupe = EtatMois | 'partiel';
+
+export interface MoisAvecEtatGroupe {
+  cle: MoisCle;
+  label: string;
+  etat: EtatMoisGroupe;
+  /** Réservations non soldées à libérer pour rouvrir le mois (tous enfants). */
+  attenteSubIds: string[];
+}
+
+export function etatMoisMultiEnfants(
+  subsParEnfant: (Pick<Subscription, 'id' | 'startDate' | 'endDate' | 'status'>)[],
+  paidSubIds: ReadonlySet<string>,
+  offered: { cle: MoisCle; label: string }[],
+): MoisAvecEtatGroupe[] {
+  const parEnfant = subsParEnfant.map((subs) => etatMoisPourAbonnements(subs, paidSubIds, offered));
+  return offered.map((m, i) => {
+    const etats = parEnfant.map((liste) => liste[i]);
+    // Aucun enfant sélectionné : tout est payable.
+    if (etats.length === 0 || etats.every((e) => e.etat === 'libre')) {
+      return { cle: m.cle, label: m.label, etat: 'libre' as EtatMoisGroupe, attenteSubIds: [] };
+    }
+    if (etats.every((e) => e.etat === 'paye')) {
+      return { cle: m.cle, label: m.label, etat: 'paye' as EtatMoisGroupe, attenteSubIds: [] };
+    }
+    if (etats.every((e) => e.etat === 'attente')) {
+      const ids = etats
+        .map((e) => e.attenteSubId)
+        .filter((id): id is string => typeof id === 'string' && id.length > 0);
+      return { cle: m.cle, label: m.label, etat: 'attente' as EtatMoisGroupe, attenteSubIds: Array.from(new Set(ids)) };
+    }
+    // Mélange payé/libre ou payé/attente : payer d'un coup débiterait deux
+    // fois un enfant déjà couvert.
+    return { cle: m.cle, label: m.label, etat: 'partiel' as EtatMoisGroupe, attenteSubIds: [] };
+  });
+}
