@@ -41,7 +41,11 @@ import {
   sendJson,
 } from '../_lib/http.js';
 
-const VALID_ROLES = ['client', 'personnel', 'gestionnaire', 'admin', 'rh', 'superviseur-dangote', 'employe-dangote'] as const;
+const VALID_ROLES = [
+  'client', 'personnel', 'gestionnaire', 'admin',
+  'rh', 'superviseur-dangote', 'employe-dangote',
+  'agent-dangote', 'agent-miams',
+] as const;
 type Role = (typeof VALID_ROLES)[number];
 
 interface CreateBody {
@@ -284,15 +288,17 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   if (!VALID_ROLES.includes(role)) {
     return sendError(res, 400, 'Rôle invalide.');
   }
-  const isDangoteRole = role === 'rh' || role === 'superviseur-dangote' || role === 'employe-dangote';
+  const isDangoteRole = role === 'rh' || role === 'superviseur-dangote'
+    || role === 'employe-dangote' || role === 'agent-dangote' || role === 'agent-miams';
   if (isDangoteRole && !entiteId) {
     return sendError(res, 400, 'Entité requise pour un rôle Dangote.');
   }
-  // Un superviseur MIAM'S ne crée que des comptes de SON entité, et jamais
-  // un compte de direction ISM ou un parent.
-  if (caller.role === 'superviseur-dangote') {
-    if (!isDangoteRole) {
-      return sendError(res, 403, 'Un superviseur MIAM\'S ne peut créer que des comptes Dangote.');
+  // La DCH et le superviseur MIAM'S créent uniquement les agents de terrain
+  // de LEUR entité. Les comptes de direction restent réservés à l'admin.
+  const AGENT_ROLES: Role[] = ['agent-dangote', 'agent-miams'];
+  if (caller.role === 'superviseur-dangote' || caller.role === 'rh') {
+    if (!AGENT_ROLES.includes(role)) {
+      return sendError(res, 403, 'Seuls les comptes Agent Dangote et Agent MIAM\'S peuvent être créés depuis cet espace.');
     }
     if (!caller.entiteId || caller.entiteId !== entiteId) {
       return sendError(res, 403, 'Entité non autorisée.');

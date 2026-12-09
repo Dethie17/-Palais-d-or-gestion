@@ -4,6 +4,7 @@ import {
   BarChart3,
   CalendarDays,
   CheckCircle2,
+  CreditCard,
   Download,
   FileText,
   LayoutDashboard,
@@ -76,7 +77,9 @@ import {
   StatusBadge,
 } from '@/components/dangote/DangoteUI';
 import DangoteAccountSettings from '@/components/dangote/DangoteAccountSettings';
+import DangoteAgentAccountsPanel from '@/components/dangote/DangoteAgentAccountsPanel';
 import DangoteEmployeeDialog from '@/components/dangote/DangoteEmployeeDialog';
+import DangoteCardRechargeDialog from '@/components/dangote/DangoteCardRechargeDialog';
 import DangoteDepositDialog from '@/components/dangote/DangoteDepositDialog';
 import DangoteMenuDialog from '@/components/dangote/DangoteMenuDialog';
 import DangoteCataloguePanel from '@/components/dangote/DangoteCataloguePanel';
@@ -150,6 +153,10 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
     menu: null,
   });
   const [qrEmployee, setQrEmployee] = useState<DangoteEmploye | null>(null);
+  const [cardRecharge, setCardRecharge] = useState<{ open: boolean; employe: DangoteEmploye | null }>({
+    open: false,
+    employe: null,
+  });
 
   const load = useCallback(async (silent = false) => {
     if (!entiteId) {
@@ -261,7 +268,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
   const budgetSeuil = num(parametres?.budget_alerte_seuil ?? 0);
   const budgetLow = budgetSolde <= budgetSeuil;
   const readiness = [
-    { label: 'Schéma Pro installé', done: Boolean(dashboard?.schemaReady), hint: dashboard?.schemaReady ? 'Toutes les tables sont prêtes' : 'Exécuter supabase-dangote-pro.sql' },
+          { label: 'Schéma Dangote installé', done: Boolean(dashboard?.schemaReady), hint: dashboard?.schemaReady ? 'Tables et cartes repas prêtes' : 'Exécuter supabase-dangote-pro.sql puis supabase-dangote-bon-20.sql' },
     { label: 'Paramètres du restaurant', done: Boolean(parametres), hint: parametres ? `${parametres.heure_ouverture} – ${parametres.heure_fermeture}` : 'À configurer' },
     { label: 'Employés enregistrés', done: employes.length > 0, hint: `${employes.length} fiche${employes.length > 1 ? 's' : ''}` },
     { label: 'Budget cantine alimenté', done: budgetSolde > 0, hint: budgetSolde > 0 ? formatMoney(budgetSolde, devise) : 'Rechargez le budget' },
@@ -621,7 +628,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
         <TabsContent value="employes" className="space-y-4">
           <Panel
             title={`Employés (${employes.length})`}
-            description="Fiches, plafonds et QR codes individuels."
+            description="Fiches, plafonds, bons de repas et QR individuels."
             actions={
               <>
                 <input
@@ -630,6 +637,9 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                 />
+                <button className={secondaryButtonClass} onClick={() => setCardRecharge({ open: true, employe: null })}>
+                  <CreditCard className="h-4 w-4" /> Recharger toutes les cartes
+                </button>
                 <button className={primaryButtonClass} onClick={() => setEmployeeEditor({ open: true, employe: null })}>
                   <Plus className="h-4 w-4" /> Ajouter
                 </button>
@@ -645,9 +655,10 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
                     <tr>
                       <th className="px-3 py-2">Employé</th>
                       <th className="px-3 py-2">Service / poste</th>
+                      <th className="px-3 py-2">Carte repas</th>
                       <th className="px-3 py-2">Plafonds</th>
                       <th className="px-3 py-2">Statut</th>
-                      <th className="px-3 py-2">QR</th>
+                      <th className="px-3 py-2">Bon</th>
                       <th className="px-3 py-2 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -669,6 +680,17 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
                           <p className="text-slate-700">{employe.service ?? '—'}</p>
                           <p className="text-xs text-slate-500">{employe.poste ?? ''}</p>
                         </td>
+                        <td className="px-3 py-2">
+                          <p className={`text-lg font-black ${(employe.repas_restants ?? 0) > 0 ? 'text-green-700' : 'text-red-600'}`}>
+                            {employe.repas_restants ?? 0}
+                          </p>
+                          <button
+                            className="inline-flex items-center gap-1 text-xs font-bold text-green-700 hover:underline"
+                            onClick={() => setCardRecharge({ open: true, employe })}
+                          >
+                            <CreditCard className="h-3.5 w-3.5" /> Recharger
+                          </button>
+                        </td>
                         <td className="px-3 py-2 text-xs text-slate-600">
                           <p>Jour : {employe.plafond_journalier != null ? formatMoney(employe.plafond_journalier, devise) : 'libre'}</p>
                           <p>Mois : {employe.plafond_mensuel != null ? formatMoney(employe.plafond_mensuel, devise) : 'libre'}</p>
@@ -680,6 +702,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
                           <button className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700" onClick={() => setQrEmployee(employe)}>
                             <QrCode className="h-3.5 w-3.5" /> Voir
                           </button>
+                          <p className="mt-1 text-[10px] font-bold text-slate-500">{employe.repas_restants ?? 0} repas</p>
                         </td>
                         <td className="px-3 py-2">
                           <div className="flex flex-wrap justify-end gap-1">
@@ -950,6 +973,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
         </TabsContent>
 
         <TabsContent value="parametres" className="space-y-4">
+          <DangoteAgentAccountsPanel />
           <DangoteAccountSettings />
         </TabsContent>
       </Tabs>
@@ -995,8 +1019,17 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
             </div>
           </div>
           <p className="break-all font-mono text-xs text-slate-500">{qrEmployee?.qr_token}</p>
+          <p className="text-sm font-black text-green-700">{qrEmployee?.repas_restants ?? 0} repas restants sur le bon</p>
         </DialogContent>
       </Dialog>
+
+      <DangoteCardRechargeDialog
+        open={cardRecharge.open}
+        onOpenChange={(open) => setCardRecharge((current) => ({ ...current, open }))}
+        entiteId={entiteId}
+        employe={cardRecharge.employe}
+        onDone={() => void load(true)}
+      />
     </div>
   );
 };

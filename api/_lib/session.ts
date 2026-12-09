@@ -29,7 +29,9 @@ export type AppRole =
   | 'admin'
   | 'rh'
   | 'superviseur-dangote'
-  | 'employe-dangote';
+  | 'employe-dangote'
+  | 'agent-dangote'
+  | 'agent-miams';
 
 export interface Caller {
   userId: string;
@@ -42,9 +44,9 @@ export interface Caller {
 /** Rôles autorisés à administrer les comptes et la comptabilité. */
 export const ADMIN_ONLY: AppRole[] = ['admin'];
 /** Rôles autorisés à modifier leur propre identifiant et mot de passe. */
-export const UPDATE_ACCOUNT_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote'];
-/** Création de comptes : la Direction et le back-office MIAM'S Dangote. */
-export const CREATE_USER_ROLES: AppRole[] = ['admin', 'superviseur-dangote'];
+export const UPDATE_ACCOUNT_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'];
+/** Création de comptes : la Direction, la DCH et le back-office MIAM'S Dangote. */
+export const CREATE_USER_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote'];
 /** Rôles autorisés à valider un paiement ou servir une commande. */
 export const STAFF_OR_ADMIN: AppRole[] = ['admin', 'personnel', 'gestionnaire'];
 /**

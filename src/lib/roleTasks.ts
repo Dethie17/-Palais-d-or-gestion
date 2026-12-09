@@ -5,6 +5,8 @@ import {
   UtensilsCrossed,
   Store,
   Briefcase,
+  ScanLine,
+  BadgeCheck,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -156,13 +158,35 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleDefinition> = {
     role: 'employe-dangote',
     title: 'Employé Dangote',
     icon: UserRound,
-    mission: 'Espace Employé Dangote.',
+    mission: 'Espace employé supprimé — le bon repas est remis par la RH.',
     color: 'from-slate-700 to-slate-600',
+    tasks: [],
+    forbidden: ['Espace employé'],
+    kpis: [],
+  },
+  'agent-dangote': {
+    role: 'agent-dangote',
+    title: 'Agent Dangote',
+    icon: ScanLine,
+    mission: "Contrôle d'entrée au restaurant : scanne le bon, sans débiter le repas.",
+    color: 'from-amber-700 to-orange-600',
     tasks: [
-      { label: 'Espace Employé', page: 'dangote-employe', detail: 'Mon QR et mes repas' },
+      { label: "Scanner l'entrée", page: 'dangote-agent-entree', detail: '1re validation : l’employé est bien passé au restaurant' },
     ],
-    forbidden: [],
-    kpis: ['Mes repas', 'Ma retenue'],
+    forbidden: ['Débit de la carte', 'Validation MIAM’S', 'Recharge des cartes'],
+    kpis: ['Entrées scannées', 'Repas en attente'],
+  },
+  'agent-miams': {
+    role: 'agent-miams',
+    title: "Agent MIAM'S",
+    icon: BadgeCheck,
+    mission: 'Validation finale : scanne le bon pour débiter le repas et le budget.',
+    color: 'from-emerald-700 to-teal-600',
+    tasks: [
+      { label: 'Valider le repas', page: 'dangote-agent-miams', detail: '2e validation : débit d’un repas de la carte et du budget' },
+    ],
+    forbidden: ['Recharge du budget', 'Gestion des employés'],
+    kpis: ['Repas validés', 'Cartes épuisées'],
   },
 };
 

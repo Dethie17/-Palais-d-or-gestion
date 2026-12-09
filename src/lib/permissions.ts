@@ -32,12 +32,15 @@ export const ROLE_PAGES: Record<UserRole, PageName[]> = {
   // Caissier : POS uniquement (caisse, scan QR élève). « Mon compte » retiré.
   gestionnaire: ['pos', 'paymentsuccess', 'paymentfailure'],
   // Espace ISM : pilotage + suivi uniquement (sans menus/paramètres/établissements)
-  admin: [...ISM_PAGES, 'dangote-rh', 'dangote-import-employes', 'dangote-budget-recharge', 'dangote-codes-pin', 'paymentsuccess', 'paymentfailure'],
-  // DCH Dangote : gestion employés, achats de talons, crédit repas, codes PIN.
+  admin: [...ISM_PAGES, 'dangote-rh', 'dangote-import-employes', 'dangote-budget-recharge', 'paymentsuccess', 'paymentfailure'],
+  // DCH Dangote : gestion employés, cartes repas, achats de talons et crédit.
   // La page « Entités » est retirée de TOUT l'espace Dangote.
-  rh: ['dangote-rh', 'dangote-qrgallery', 'dangote-import-employes', 'dangote-budget-recharge', 'dangote-codes-pin', 'profile', 'paymentsuccess', 'paymentfailure'],
+  rh: ['dangote-rh', 'dangote-qrgallery', 'dangote-import-employes', 'dangote-budget-recharge', 'profile', 'paymentsuccess', 'paymentfailure'],
   'superviseur-dangote': ['dangote-superviseur', 'profile', 'paymentsuccess', 'paymentfailure'],
-  'employe-dangote': ['dangote-employe', 'profile', 'paymentsuccess', 'paymentfailure'],
+  'agent-dangote': ['dangote-agent-entree', 'profile', 'paymentsuccess', 'paymentfailure'],
+  'agent-miams': ['dangote-agent-miams', 'profile', 'paymentsuccess', 'paymentfailure'],
+  // Espace employé supprimé : le QR devient un bon de repas remis par la RH.
+  'employe-dangote': ['profile', 'paymentsuccess', 'paymentfailure'],
 };
 
 export function canAccess(role: UserRole | undefined, page: PageName): boolean {
@@ -62,6 +65,8 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   rh: 'Direction du Capital Humain',
   'superviseur-dangote': "MIAM'S MARKETS AND FOOD",
   'employe-dangote': 'Employé Dangote',
+  'agent-dangote': 'Agent Dangote',
+  'agent-miams': "Agent MIAM'S",
 };
 
 /** Libellés pro des modules pour les écrans "Périmètre d'accès". */
@@ -95,9 +100,9 @@ export const PAGE_LABEL: Record<PageName, string> = {
   entities: 'Entités',
   'dangote-rh': 'Espace Direction du Capital Humain Dangote',
   'dangote-superviseur': "MIAM'S MARKETS AND FOOD",
-  'dangote-employe': 'Espace Employé Dangote',
   'dangote-qrgallery': 'Gallerie QR Code',
   'dangote-import-employes': 'Import employés Dangote',
   'dangote-budget-recharge': 'Recharge budget Dangote',
-  'dangote-codes-pin': 'Codes PIN employés',
+  'dangote-agent-entree': 'Agent Dangote — Entrées',
+  'dangote-agent-miams': "Agent MIAM'S — Validation",
 };

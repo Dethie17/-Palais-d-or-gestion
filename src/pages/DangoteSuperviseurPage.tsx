@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Camera,
   CheckCircle2,
+  CreditCard,
   Download,
   History,
   Loader2,
@@ -65,6 +66,8 @@ import {
   StatusBadge,
 } from '@/components/dangote/DangoteUI';
 import DangoteAccountSettings from '@/components/dangote/DangoteAccountSettings';
+import DangoteAgentAccountsPanel from '@/components/dangote/DangoteAgentAccountsPanel';
+import DangoteCardRechargeDialog from '@/components/dangote/DangoteCardRechargeDialog';
 import DangoteMenuDialog from '@/components/dangote/DangoteMenuDialog';
 import DangoteCataloguePanel from '@/components/dangote/DangoteCataloguePanel';
 
@@ -108,6 +111,10 @@ const DangoteSuperviseurPage = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState('validation');
+  const [cardRecharge, setCardRecharge] = useState<{ open: boolean; employe: DangoteEmploye | null }>({
+    open: false,
+    employe: null,
+  });
 
   const [qrInput, setQrInput] = useState('');
   const [manualSearch, setManualSearch] = useState('');
@@ -383,10 +390,10 @@ const DangoteSuperviseurPage = () => {
       return;
     }
     if (employeeToday.repas > 0) {
-      const confirmed = window.confirm(
-        `${employeeName(selected)} a déjà ${employeeToday.repas} repas validé(s) aujourd’hui. Valider un repas supplémentaire ?`,
+      setValidationError(
+        `${employeeName(selected)} a déjà un repas validé aujourd’hui. Un seul repas par jour.`,
       );
-      if (!confirmed) return;
+      return;
     }
     setValidating(true);
     setValidationError(null);
@@ -481,6 +488,9 @@ const DangoteSuperviseurPage = () => {
         icon={<UtensilsCrossed className="h-5 w-5" />}
         actions={
           <>
+            <button className={secondaryButtonClass} onClick={() => setCardRecharge({ open: true, employe: null })}>
+              <CreditCard className="h-4 w-4" /> Recharger toutes les cartes
+            </button>
             <button className={secondaryButtonClass} onClick={() => void load(true)} disabled={refreshing}>
               {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
               Actualiser
@@ -786,6 +796,7 @@ const DangoteSuperviseurPage = () => {
                     <tr>
                       <th className="px-3 py-2">Employé</th>
                       <th className="px-3 py-2">Service</th>
+                      <th className="px-3 py-2">Carte repas</th>
                       <th className="px-3 py-2">Aujourd’hui</th>
                       <th className="px-3 py-2">Statut</th>
                       <th className="px-3 py-2 text-right">Actions</th>
@@ -814,6 +825,14 @@ const DangoteSuperviseurPage = () => {
                               </div>
                             </td>
                             <td className="px-3 py-2 text-slate-600">{employe.service ?? '—'}</td>
+                            <td className="px-3 py-2">
+                              <span className={`text-base font-black ${(employe.repas_restants ?? 0) > 0 ? 'text-green-700' : 'text-red-600'}`}>
+                                {employe.repas_restants ?? 0}
+                              </span>
+                              <button className="ml-2 text-xs font-bold text-green-700 hover:underline" onClick={() => setCardRecharge({ open: true, employe })}>
+                                Recharger
+                              </button>
+                            </td>
                             <td className="px-3 py-2">
                               {mine.length > 0 ? (
                                 <StatusBadge tone="green">{mine.length} repas</StatusBadge>
@@ -1003,6 +1022,7 @@ const DangoteSuperviseurPage = () => {
 
         <TabsContent value="parametres" className="space-y-4">
           <DangoteAccountSettings />
+          <DangoteAgentAccountsPanel />
 
           <Panel title="Paramètres du restaurant" description="Prix, quotas et horaires du service.">
             <form onSubmit={saveSettings} className="space-y-4">
@@ -1141,6 +1161,13 @@ const DangoteSuperviseurPage = () => {
         </DialogContent>
       </Dialog>
 
+      <DangoteCardRechargeDialog
+        open={cardRecharge.open}
+        onOpenChange={(open) => setCardRecharge((current) => ({ ...current, open }))}
+        entiteId={entiteId}
+        employe={cardRecharge.employe}
+        onDone={() => void load(true)}
+      />
     </div>
   );
 };

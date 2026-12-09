@@ -35,6 +35,7 @@ export interface DangoteEmploye {
   photo_url: string | null;
   qr_token: string;
   qr_rotated_at: string | null;
+  repas_restants: number;
   actif: boolean;
   created_at: string;
   updated_at?: string;
@@ -63,6 +64,22 @@ export interface DangoteRepas {
   motif_annulation: string | null;
   created_at: string;
   updated_at?: string;
+}
+
+export interface DangoteEntree {
+  id: string;
+  entite_id: string;
+  employe_id: string;
+  date_jour: string;
+  statut: 'en_attente' | 'consomme';
+  scanne_par: string | null;
+  scanne_par_username: string | null;
+  scanne_le: string;
+  consomme_par: string | null;
+  consomme_par_username: string | null;
+  consomme_le: string | null;
+  repas_id: string | null;
+  created_at: string;
 }
 
 export interface DangoteLedger {
@@ -250,8 +267,13 @@ export interface DangoteApiResponse {
   matricule?: string;
   nom?: string;
   prenom?: string;
+  service?: string | null;
   type_repas?: string;
   message?: string;
+  repas_restants?: number;
+  entree_id?: string;
+  count?: number;
+  quantite?: number;
   plafond?: number;
   depense?: number;
   redirectUrl?: string | null;

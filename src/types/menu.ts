@@ -81,11 +81,11 @@ export type PageName =
   | 'entities'
   | 'dangote-rh'
   | 'dangote-superviseur'
-  | 'dangote-employe'
   | 'dangote-qrgallery'
   | 'dangote-import-employes'
   | 'dangote-budget-recharge'
-  | 'dangote-codes-pin';
+  | 'dangote-agent-entree'
+  | 'dangote-agent-miams';
 
 // ---------- O RESTO — modèle issu du cahier des charges ----------
 

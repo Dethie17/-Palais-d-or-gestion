@@ -52,8 +52,11 @@ import { enforceIpRateLimit, enforceKeyRateLimit } from './_lib/rateLimit.js';
 
 export const config = { runtime: 'nodejs' };
 
-const DANGOTE_STAFF: AppRole[] = ['admin', 'rh', 'superviseur-dangote'];
+const DANGOTE_STAFF: AppRole[] = ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'];
 const DANGOTE_RH: AppRole[] = ['admin', 'rh'];
+const MIAMS_ROLES: AppRole[] = ['admin', 'agent-miams'];
+const ENTRY_ROLES: AppRole[] = ['admin', 'agent-dangote'];
+const CARD_RECHARGE_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote', 'agent-miams'];
 
 type Body = Record<string, unknown>;
 
@@ -67,6 +70,7 @@ interface EmployeeRow {
   service?: string | null;
   actif: boolean;
   qr_token?: string | null;
+  repas_restants?: number | null;
   pin_hash?: string | null;
   pin_must_change?: boolean | null;
   pin_failed_count?: number | null;
@@ -109,7 +113,7 @@ function failSchema(res: ServerResponse): void {
   sendError(
     res,
     503,
-    'Module Dangote Pro non installé : exécutez supabase-dangote-pro.sql dans le SQL Editor Supabase.',
+    'Module Dangote incomplet : exécutez supabase-dangote-pro.sql puis supabase-dangote-bon-20.sql dans le SQL Editor Supabase.',
     { code: 'dangote-schema-missing' },
   );
 }
@@ -197,6 +201,220 @@ async function ensureStaffEntity(
   if (!entiteId) return null;
   if (caller.role !== 'admin' && caller.entiteId && caller.entiteId !== entiteId) return null;
   return { entiteId };
+}
+
+async function findEmployeeByScan(
+  db: SupabaseClient,
+  entiteId: string,
+  rawCode: string,
+): Promise<EmployeeRow | null> {
+  const code = rawCode.trim();
+  if (!code) return null;
+
+  const columns = 'id, entite_id, matricule, nom, prenom, service, poste, actif, qr_token, repas_restants';
+
+  const { data: byToken } = await db
+    .from('dangote_employes')
+    .select(columns)
+    .eq('entite_id', entiteId)
+    .eq('qr_token', code)
+    .maybeSingle();
+  if (byToken) return byToken as EmployeeRow;
+
+  const { data: byMatricule } = await db
+    .from('dangote_employes')
+    .select(columns)
+    .eq('entite_id', entiteId)
+    .ilike('matricule', code)
+    .maybeSingle();
+  return (byMatricule as EmployeeRow | null) ?? null;
+}
+
+function scanResult(res: ServerResponse, result: Record<string, unknown>): void {
+  const outcome = String(result.outcome ?? 'error');
+  if (outcome === 'forbidden') return sendJson(res, 403, { ok: false, ...result });
+  if (outcome === 'not_found') return sendJson(res, 404, { ok: false, ...result });
+  if (outcome === 'entree' || outcome === 'deja_entree') {
+    return sendJson(res, 200, { ok: outcome === 'entree', ...result });
+  }
+  return sendJson(res, 409, { ok: false, ...result });
+}
+
+async function scanEntry(
+  db: SupabaseClient,
+  res: ServerResponse,
+  caller: Caller,
+  entiteId: string,
+  body: Body,
+): Promise<void> {
+  if (!ENTRY_ROLES.includes(caller.role)) {
+    return sendError(res, 403, "Seul l'agent Dangote enregistre les entrées.");
+  }
+  const code = text(body.code) || text(body.qrToken) || text(body.matricule);
+  if (!code) return sendError(res, 400, 'Scannez le bon ou saisissez le matricule.');
+  if (caller.role !== 'admin' && !ENTRY_ROLES.includes(caller.role)) {
+    return sendError(res, 403, "Seul l'agent Dangote enregistre les entrées.");
+  }
+
+  const employe = await findEmployeeByScan(db, entiteId, code);
+  if (!employe) return sendError(res, 404, 'Bon repas ou matricule introuvable.');
+  if (!employe.actif) return sendError(res, 409, 'Ce compte employé est désactivé.');
+
+  const { data, error } = await db.rpc('dangote_scan_entree', {
+    p_entite_id: entiteId,
+    p_employe_id: employe.id,
+    p_acteur_id: caller.userId,
+    p_acteur_username: caller.username,
+  });
+  if (error) {
+    if (isMissingFunction(error) || schemaMissing(error)) return failSchema(res);
+    return failDb(res, error as ApiError);
+  }
+  return scanResult(res, (data ?? {}) as Record<string, unknown>);
+}
+
+async function prepareMeal(
+  db: SupabaseClient,
+  res: ServerResponse,
+  caller: Caller,
+  entiteId: string,
+  body: Body,
+): Promise<void> {
+  if (!MIAMS_ROLES.includes(caller.role)) {
+    return sendError(res, 403, "Seul l'agent MIAM'S valide et débite le repas.");
+  }
+  const code = text(body.code) || text(body.qrToken) || text(body.matricule);
+  if (!code) return sendError(res, 400, 'Scannez le bon ou saisissez le matricule.');
+
+  const employe = await findEmployeeByScan(db, entiteId, code);
+  if (!employe) return sendError(res, 404, 'Bon repas ou matricule introuvable.');
+  if (!employe.actif) return sendError(res, 409, 'Ce compte employé est désactivé.');
+
+  const { data: entree } = await db
+    .from('dangote_entrees')
+    .select('id, statut, scanne_par_username, scanne_le')
+    .eq('entite_id', entiteId)
+    .eq('employe_id', employe.id)
+    .eq('date_jour', new Date().toISOString().slice(0, 10))
+    .maybeSingle();
+  if (!entree || (entree as { statut?: string }).statut !== 'en_attente') {
+    return sendJson(res, 409, {
+      ok: false,
+      outcome: 'entree_requise',
+      message: "L'agent Dangote doit d'abord scanner l'entrée de cet employé aujourd'hui.",
+    });
+  }
+
+  const { data: dejaRepas } = await db
+    .from('dangote_repas')
+    .select('id')
+    .eq('entite_id', entiteId)
+    .eq('employe_id', employe.id)
+    .eq('date_jour', new Date().toISOString().slice(0, 10))
+    .eq('statut', 'valide')
+    .maybeSingle();
+  if (dejaRepas) {
+    return sendJson(res, 409, {
+      ok: false,
+      outcome: 'deja_repas',
+      message: 'Ce repas a déjà été validé aujourd’hui.',
+      repas_restants: employe.repas_restants ?? 0,
+    });
+  }
+
+  const [{ data: params }, { data: budget }, { data: menus }] = await Promise.all([
+    db.from('dangote_parametres').select('prix_standard, prix_premium, subvention_jour, devise').eq('entite_id', entiteId).maybeSingle(),
+    db.from('dangote_budget').select('solde').eq('entite_id', entiteId).maybeSingle(),
+    db.from('dangote_menus').select('id, type_repas, prix').eq('entite_id', entiteId).eq('actif', true)
+      .eq('date_jour', new Date().toISOString().slice(0, 10)),
+  ]);
+
+  const p = (params ?? {}) as { prix_standard?: number; prix_premium?: number; subvention_jour?: number; devise?: string };
+  const menuPrices = new Map(
+    ((menus ?? []) as { id: string; type_repas: string; prix: number }[]).map((menu) => [menu.type_repas, menu]),
+  );
+  const standardMenu = menuPrices.get('standard');
+  const premiumMenu = menuPrices.get('premium');
+  const standard = standardMenu?.prix != null ? Number(standardMenu.prix) : Number(p.prix_standard ?? 0);
+  const premium = premiumMenu?.prix != null ? Number(premiumMenu.prix) : Number(p.prix_premium ?? 0);
+  const subvention = Number(p.subvention_jour ?? 0);
+
+  return sendJson(res, 200, {
+    ok: true,
+    outcome: 'pret',
+    employe_id: employe.id,
+    matricule: employe.matricule,
+    nom: employe.nom,
+    prenom: employe.prenom,
+    service: employe.service ?? null,
+    poste: employe.poste ?? null,
+    repas_restants: employe.repas_restants ?? 0,
+    entree_id: (entree as { id: string }).id,
+    scanne_par: (entree as { scanne_par_username?: string }).scanne_par_username ?? null,
+    prix_standard: standard,
+    prix_premium: premium,
+    menu_standard_id: standardMenu?.id ?? null,
+    menu_premium_id: premiumMenu?.id ?? null,
+    subvention_jour: subvention,
+    devise: p.devise ?? 'FCFA',
+    budget_solde: Number((budget as { solde?: number } | null)?.solde ?? 0),
+  });
+}
+
+async function rechargeCards(
+  db: SupabaseClient,
+  res: ServerResponse,
+  caller: Caller,
+  entiteId: string,
+  body: Body,
+): Promise<void> {
+  if (!CARD_RECHARGE_ROLES.includes(caller.role)) {
+    return sendError(res, 403, 'Droits insuffisants pour recharger les cartes.');
+  }
+  const quantite = Math.round(numberOrNull(body.quantite) ?? 20);
+  if (quantite < 1 || quantite > 500) {
+    return sendError(res, 400, 'Quantité invalide (1 à 500 repas).');
+  }
+  const employeId = text(body.employeId) || null;
+
+  const { data, error } = await db.rpc('dangote_recharger_cartes', {
+    p_entite_id: entiteId,
+    p_quantite: quantite,
+    p_employe_id: employeId,
+    p_acteur_id: caller.userId,
+    p_acteur_username: caller.username,
+  });
+  if (error) {
+    if (isMissingFunction(error) || schemaMissing(error)) return failSchema(res);
+    return failDb(res, error as ApiError);
+  }
+
+  const result = (data ?? {}) as Record<string, unknown>;
+  const outcome = String(result.outcome ?? 'error');
+  if (outcome === 'recharge') return sendJson(res, 200, { ok: true, ...result });
+  if (outcome === 'forbidden') return sendJson(res, 403, { ok: false, ...result });
+  if (outcome === 'not_found') return sendJson(res, 404, { ok: false, ...result });
+  return sendJson(res, 409, { ok: false, ...result });
+}
+
+async function pendingEntries(
+  db: SupabaseClient,
+  res: ServerResponse,
+  entiteId: string,
+): Promise<void> {
+  const today = new Date().toISOString().slice(0, 10);
+  const { data, error } = await db
+    .from('dangote_entrees')
+    .select('id, employe_id, statut, scanne_par_username, scanne_le, employe:dangote_employes(id, matricule, nom, prenom, service, repas_restants)')
+    .eq('entite_id', entiteId)
+    .eq('date_jour', today)
+    .eq('statut', 'en_attente')
+    .order('scanne_le', { ascending: true });
+  if (error) {
+    if (schemaMissing(error)) return failSchema(res);
+    return failDb(res, error as ApiError);
+  }
+  return sendJson(res, 200, { ok: true, outcome: 'pending', entries: data ?? [] });
 }
 
 async function audit(
@@ -1358,7 +1576,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const action = text(body.action);
   if (!action) return sendError(res, 400, 'Action obligatoire.');
 
-  if (action === 'login-employee') return await loginEmployeeAction(req, res, body);
+  if (action === 'login-employee') {
+    return sendError(res, 410, "L'espace employé a été supprimé : présentez votre bon repas à l'agent Dangote.");
+  }
 
   const caller = await requireRole(req, res, DANGOTE_STAFF);
   if (!caller) return;
@@ -1379,8 +1599,28 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return sendError(res, 403, 'Opération réservée à la Direction du Capital Humain.');
   }
 
+  // Les agents de terrain n'ont que leur geste de service : aucune
+  // administration, aucun menu, aucun règlement.
+  if (caller.role === 'agent-dangote' && action !== 'entry.scan') {
+    return sendError(res, 403, "L'agent Dangote ne peut qu'enregistrer les entrées.");
+  }
+  if (caller.role === 'agent-miams' && !['entry.pending', 'meal.prepare', 'meal.validate', 'card.recharge'].includes(action)) {
+    return sendError(res, 403, "L'agent MIAM'S ne peut que valider les repas et recharger les cartes.");
+  }
+
   try {
     switch (action) {
+      case 'entry.scan':
+        return await scanEntry(db, res, caller, entiteId, body);
+      case 'entry.pending':
+        if (!['admin', 'rh', 'superviseur-dangote', 'agent-miams'].includes(caller.role)) {
+          return sendError(res, 403, "Seul MIAM'S consulte les entrées en attente.");
+        }
+        return await pendingEntries(db, res, entiteId);
+      case 'meal.prepare':
+        return await prepareMeal(db, res, caller, entiteId, body);
+      case 'card.recharge':
+        return await rechargeCards(db, res, caller, entiteId, body);
       case 'meal.validate':
         return await validateMeal(db, res, caller, entiteId, body);
       case 'meal.cancel':

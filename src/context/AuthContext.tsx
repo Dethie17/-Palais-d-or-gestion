@@ -79,11 +79,11 @@ export const DEMO_LOGIN_ENABLED = import.meta.env.PROD ? DEMO_FLAG === 'true' : 
  *   gestionnaire→ Caissier
  *   admin       → Espace ISM (structure partenaire)
  */
-export type UserRole = 'client' | 'personnel' | 'gestionnaire' | 'admin' | 'rh' | 'superviseur-dangote' | 'employe-dangote';
+export type UserRole = 'client' | 'personnel' | 'gestionnaire' | 'admin' | 'rh' | 'superviseur-dangote' | 'employe-dangote' | 'agent-dangote' | 'agent-miams';
 
-const VALID_ROLES: UserRole[] = ['client', 'personnel', 'gestionnaire', 'admin', 'rh', 'superviseur-dangote', 'employe-dangote'];
+const VALID_ROLES: UserRole[] = ['client', 'personnel', 'gestionnaire', 'admin', 'rh', 'superviseur-dangote', 'employe-dangote', 'agent-dangote', 'agent-miams'];
 
-const SELF_MANAGED_ROLES: UserRole[] = ['admin', 'rh', 'superviseur-dangote'];
+const SELF_MANAGED_ROLES: UserRole[] = ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'];
 
 const isSelfManagedRole = (role?: UserRole) => role != null && SELF_MANAGED_ROLES.includes(role);
 

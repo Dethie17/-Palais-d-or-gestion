@@ -46,11 +46,11 @@ const HistoriquePaiementsPage = lazy(() => import('./pages/HistoriquePaiementsPa
 const EntitiesPage = lazy(() => import('./pages/EntitiesPage'));
 const DangoteRhPage = lazy(() => import('./pages/DangoteRhPage'));
 const DangoteSuperviseurPage = lazy(() => import('./pages/DangoteSuperviseurPage'));
-const DangoteEmployePage = lazy(() => import('./pages/DangoteEmployePage'));
 const DangoteQrGalleryPage = lazy(() => import('./pages/DangoteQrGalleryPage'));
 const DangoteImportEmployees = lazy(() => import('./pages/DangoteImportEmployees'));
 const DangoteBudgetRecharge = lazy(() => import('./pages/DangoteBudgetRecharge'));
-const DangoteCodesPinPage = lazy(() => import('./pages/DangoteCodesPinPage'));
+const DangoteAgentEntreePage = lazy(() => import('./pages/DangoteAgentEntreePage'));
+const DangoteAgentMiamsPage = lazy(() => import('./pages/DangoteAgentMiamsPage'));
 
 function PageLoader() {
   return (
@@ -126,8 +126,10 @@ function AppContent() {
       setCurrentPage('dangote-rh');
     } else if (user?.role === 'superviseur-dangote' && (currentPage === 'home' || currentPage === 'dashboard')) {
       setCurrentPage('dangote-superviseur');
-    } else if (user?.role === 'employe-dangote' && (currentPage === 'home' || currentPage === 'dashboard')) {
-      setCurrentPage('dangote-employe');
+    } else if (user?.role === 'agent-dangote' && (currentPage === 'home' || currentPage === 'dashboard')) {
+      setCurrentPage('dangote-agent-entree');
+    } else if (user?.role === 'agent-miams' && (currentPage === 'home' || currentPage === 'dashboard')) {
+      setCurrentPage('dangote-agent-miams');
     } else if (user?.role === 'admin' && currentPage === 'home') {
       setCurrentPage('dashboard');
     } else if (user?.role === 'gestionnaire' && (currentPage === 'home' || currentPage === 'dashboard')) {
@@ -278,16 +280,16 @@ function AppContent() {
         return <DangoteRhPage onNavigate={navigateTo} />;
       case 'dangote-superviseur':
         return <DangoteSuperviseurPage />;
-      case 'dangote-employe':
-        return <DangoteEmployePage onNavigate={navigateTo} />;
       case 'dangote-qrgallery':
         return <DangoteQrGalleryPage />;
       case 'dangote-import-employes':
         return <DangoteImportEmployees onNavigate={navigateTo} />;
       case 'dangote-budget-recharge':
         return <DangoteBudgetRecharge onNavigate={navigateTo} />;
-      case 'dangote-codes-pin':
-        return <DangoteCodesPinPage />;
+      case 'dangote-agent-entree':
+        return <DangoteAgentEntreePage />;
+      case 'dangote-agent-miams':
+        return <DangoteAgentMiamsPage />;
       case 'establishments':
         return <EstablishmentsPage />;
       case 'settings':

@@ -19,8 +19,8 @@ import {
   QrCode,
   LogOut,
   UserRound,
-  KeyRound,
   ArrowLeftRight,
+  BadgeCheck,
 } from 'lucide-react';
 
 /**
@@ -40,11 +40,11 @@ const NAV: { page: PageName; label: string; icon: React.ReactNode; roles: UserRo
   { page: 'import-eleves', label: 'Import', icon: <FileSpreadsheet aria-hidden className="w-4 h-4" />, roles: ['admin'] },
   { page: 'entities', label: 'Entités', icon: <Building2 aria-hidden className="w-4 h-4" />, roles: ['personnel'] },
   { page: 'dangote-rh', label: 'Espace RH', icon: <Building2 aria-hidden className="w-4 h-4" />, roles: ['rh'] },
-  { page: 'dangote-qrgallery', label: 'QR Employés', icon: <QrCode aria-hidden className="w-4 h-4" />, roles: ['rh'] },
-  { page: 'dangote-codes-pin', label: 'Codes PIN', icon: <KeyRound aria-hidden className="w-4 h-4" />, roles: ['admin', 'rh'] },
-  { page: 'profile', label: 'Mon compte', icon: <UserRound aria-hidden className="w-4 h-4" />, roles: ['admin', 'superviseur-dangote', 'employe-dangote'] },
+  { page: 'dangote-qrgallery', label: 'Bons repas', icon: <QrCode aria-hidden className="w-4 h-4" />, roles: ['rh'] },
+  { page: 'profile', label: 'Mon compte', icon: <UserRound aria-hidden className="w-4 h-4" />, roles: ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'] },
   { page: 'dangote-superviseur', label: "MIAM'S MARKETS AND FOOD", icon: <UtensilsCrossed aria-hidden className="w-4 h-4" />, roles: ['superviseur-dangote'] },
-  { page: 'dangote-employe', label: 'Espace Employé', icon: <UserRound aria-hidden className="w-4 h-4" />, roles: ['employe-dangote'] },
+  { page: 'dangote-agent-entree', label: 'Scan entrée', icon: <ScanLine aria-hidden className="w-4 h-4" />, roles: ['agent-dangote'] },
+  { page: 'dangote-agent-miams', label: 'Validation repas', icon: <BadgeCheck aria-hidden className="w-4 h-4" />, roles: ['agent-miams'] },
   { page: 'establishments', label: 'Établissements', icon: <Building2 aria-hidden className="w-4 h-4" />, roles: [] },
   { page: 'settings', label: 'Paramètres', icon: <Settings aria-hidden className="w-4 h-4" />, roles: ['personnel'] },
   { page: 'finance', label: 'Finance', icon: <Banknote aria-hidden className="w-4 h-4" />, roles: ['admin'] },

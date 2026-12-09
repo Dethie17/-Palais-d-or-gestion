@@ -7,7 +7,7 @@ import OrestoLogo from '@/components/brand/OrestoLogo';
 import {
   LogIn, AlertCircle, UserRound, LockKeyhole, Eye, EyeOff, ScanLine, UtensilsCrossed,
   ShoppingCart, LayoutDashboard, Settings, ShieldCheck, KeyRound, Loader2,
-  ArrowRight, ArrowLeft, QrCode, Wallet, Smartphone, Building2, Users,
+  ArrowRight, ArrowLeft, QrCode, Wallet, Smartphone, Building2, Users, BadgeCheck,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -15,7 +15,7 @@ const ROLE_ORDER: UserRole[] = ['client', 'personnel', 'gestionnaire', 'admin'];
 
 const ENTITY_SPACES: Record<string, { label: string; roles: UserRole[]; roleLabels?: Partial<Record<UserRole, string>> }> = {
   'groupe-ism': { label: 'Groupe ISM', roles: ['client', 'personnel', 'gestionnaire', 'admin'] },
-  'dangote': { label: 'Dangote', roles: ['rh', 'superviseur-dangote', 'employe-dangote'], roleLabels: { rh: 'Direction du Capital Humain', 'superviseur-dangote': "MIAM'S MARKETS AND FOOD", 'employe-dangote': 'Employé Dangote' } },
+  'dangote': { label: 'Dangote', roles: ['rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'], roleLabels: { rh: 'Direction du Capital Humain', 'superviseur-dangote': "MIAM'S MARKETS AND FOOD", 'agent-dangote': 'Agent Dangote', 'agent-miams': "Agent MIAM'S" } },
 };
 
 /** Points forts affichés sur chaque carte profil (100 % icônes Lucide). */
@@ -52,9 +52,13 @@ const ROLE_HIGHLIGHTS: Record<UserRole | 'caissier' | 'manager', { icon: LucideI
   'superviseur-dangote': [
     { icon: UtensilsCrossed, label: 'Caisse' },
   ],
-  'employe-dangote': [
-    { icon: QrCode, label: 'Mon QR' },
+  'agent-dangote': [
+    { icon: ScanLine, label: 'Scan entrée' },
   ],
+  'agent-miams': [
+    { icon: BadgeCheck, label: 'Validation repas' },
+  ],
+  'employe-dangote': [],
 };
 
 /**
@@ -64,9 +68,8 @@ const ROLE_HIGHLIGHTS: Record<UserRole | 'caissier' | 'manager', { icon: LucideI
  * - Personnel, caissier, DG : connexion par identifiants fournis par l'Espace ISM.
  */
 const LoginPage = () => {
-  const { login, loginParent, loginEmployee } = useAuth();
+  const { login, loginParent } = useAuth();
   const [username, setUsername] = useState('');
-  const [pin, setPin] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -104,8 +107,7 @@ const LoginPage = () => {
   }, [lockUntil]);
 
   const isParent = selectedRole === 'client';
-  const isEmployeeDangote = selectedRole === 'employe-dangote';
-  const isStaff = selectedRole !== null && !isParent && !isEmployeeDangote;
+  const isStaff = selectedRole !== null && !isParent;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,21 +122,6 @@ const LoginPage = () => {
       try {
         const result = await loginParent(username);
         if (!result.ok) setError(result.error ?? 'Connexion impossible.');
-      } finally {
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    if (isEmployeeDangote) {
-      if (!username.trim()) {
-        setError('Matricule requis.');
-        return;
-      }
-      setSubmitting(true);
-      try {
-        const result = await loginEmployee(username, pin);
-        if (!result.ok) setError(result.error ?? 'Connexion impossible. Vérifiez votre matricule et votre code PIN.');
       } finally {
         setSubmitting(false);
       }
@@ -168,7 +155,6 @@ const LoginPage = () => {
     // Champs toujours vides : chacun saisit Son identifiant.
     // Parent = son numéro (créé par l'Espace ISM) ; staff = identifiants de l'Espace ISM.
     setUsername('');
-    setPin('');
     setPassword('');
     setError('');
     setLockUntil(0);
@@ -177,7 +163,6 @@ const LoginPage = () => {
   const backToRoles = () => {
     setSelectedRole(null);
     setUsername('');
-    setPin('');
     setPassword('');
     setError('');
     setLockUntil(0);
@@ -352,19 +337,17 @@ const LoginPage = () => {
             ) : (
               <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 flex-shrink-0 text-slate-400" />
-                {isEmployeeDangote
-                  ? 'Identifiez-vous avec votre matricule et le code PIN fourni par la RH.'
-                  : 'Identifiants fournis par la Direction (Paramètres → Comptes).'}
+                Identifiants fournis par la Direction (Paramètres → Comptes).
               </p>
             )}
 
             <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-slate-400">
-              <KeyRound className="w-3.5 h-3.5" /> {isParent ? 'Votre numéro' : isEmployeeDangote ? 'Votre matricule' : 'Identifiants'}
+              <KeyRound className="w-3.5 h-3.5" /> {isParent ? 'Votre numéro' : 'Identifiants'}
             </p>
 
             <div>
               <label htmlFor="login-username" className="block text-sm font-semibold text-slate-700 mb-2">
-                {isParent ? 'Numéro de téléphone' : isEmployeeDangote ? 'Matricule' : "Nom d'utilisateur"}
+                {isParent ? 'Numéro de téléphone' : "Nom d'utilisateur"}
               </label>
               <div className="relative">
                 {isParent
@@ -380,7 +363,7 @@ const LoginPage = () => {
                   spellCheck={false}
                   inputMode={isParent ? 'tel' : undefined}
                   className="w-full pl-12 pr-4 py-3 rounded-xl border-2 border-slate-200 text-slate-800 focus:ring-2 focus:ring-green-600/30 focus:border-green-600 outline-none transition-all"
-                  placeholder={isParent ? '77 123 45 67' : isEmployeeDangote ? 'Ex : 10082877' : 'Votre nom d’utilisateur'}
+                  placeholder={isParent ? '77 123 45 67' : 'Votre nom d’utilisateur'}
                   required
                 />
               </div>
@@ -390,28 +373,6 @@ const LoginPage = () => {
                 </p>
               )}
             </div>
-
-            {isEmployeeDangote && (
-              <div>
-                <label htmlFor="login-pin" className="block text-sm font-semibold text-slate-700 mb-2">
-                  Code PIN <span className="font-normal text-slate-400">(si activé par la RH)</span>
-                </label>
-                <div className="relative">
-                  <LockKeyhole className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="login-pin"
-                    type="password"
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    autoComplete="off"
-                    inputMode="numeric"
-                    maxLength={6}
-                    className="w-full pl-12 pr-4 py-3 rounded-xl border-2 border-slate-200 text-slate-800 tracking-[0.4em] focus:ring-2 focus:ring-green-600/30 focus:border-green-600 outline-none transition-all"
-                    placeholder="••••••"
-                  />
-                </div>
-              </div>
-            )}
 
             {isStaff && (
               <div>

@@ -89,9 +89,9 @@ const DangoteQrGalleryPage = () => {
     <div className="space-y-6 p-4 lg:p-8">
       <div className="print:hidden">
         <DangotePageHeader
-          eyebrow="Badges & QR"
-          title="Galerie QR employés"
-          description="Recherchez, imprimez ou téléchargez les QR utilisés au comptoir."
+          eyebrow="Bons repas"
+          title="Bons repas employés"
+          description="Chaque bon porte le QR de l’employé et son solde de repas. Impression sur papier, remise nominative."
           icon={<QrCode className="h-5 w-5" />}
           actions={
             <button className={primaryButtonClass} onClick={() => window.print()}>
@@ -104,9 +104,9 @@ const DangoteQrGalleryPage = () => {
       {error ? <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
 
       <div className="grid gap-3 sm:grid-cols-3 print:hidden">
-        <StatCard label="Employés" value={employes.length} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Actifs" value={employes.filter((employe) => employe.actif).length} tone="green" icon={<ShieldCheck className="h-5 w-5" />} />
-        <StatCard label="Services" value={services.length} tone="blue" />
+        <StatCard label="Bons imprimables" value={employes.length} icon={<Users className="h-5 w-5" />} />
+        <StatCard label="Employés actifs" value={employes.filter((employe) => employe.actif).length} tone="green" icon={<ShieldCheck className="h-5 w-5" />} />
+        <StatCard label="Repas en circulation" value={employes.reduce((total, employe) => total + (employe.repas_restants ?? 0), 0)} tone="blue" />
       </div>
 
       <div className="print:hidden">
@@ -149,25 +149,38 @@ const DangoteQrGalleryPage = () => {
             <div
               key={employe.id}
               id={`qr-card-${employe.id}`}
-              className="break-inside-avoid rounded-2xl border border-slate-200 bg-white p-4 shadow-sm print:shadow-none"
+              className="break-inside-avoid rounded-2xl border-2 border-dashed border-slate-300 bg-white p-4 shadow-sm print:shadow-none"
             >
-              <div className="flex items-center gap-2">
+              <div className="text-center">
+                <p className="text-[10px] font-black uppercase tracking-[0.25em] text-green-700">Bon de repas</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">MIAM’S · Dangote</p>
+              </div>
+
+              <div className="mt-2 flex items-center gap-2 border-b border-dashed border-slate-200 pb-2">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-green-100 text-xs font-black text-green-800">
                   {employeeInitials(employe)}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-black text-slate-900">{employeeName(employe)}</p>
-                  <p className="text-xs text-slate-500">{employe.matricule}</p>
+                  <p className="text-xs text-slate-500">{employe.matricule} · {employe.service ?? 'Sans service'}</p>
                 </div>
                 <StatusBadge tone={employe.actif ? 'green' : 'red'}>{employe.actif ? 'Actif' : 'Off'}</StatusBadge>
               </div>
 
               <div className="mt-3 flex justify-center rounded-xl border border-slate-100 bg-white p-2">
-                <QRCodeSVG value={employe.qr_token} size={140} />
+                <QRCodeSVG value={employe.qr_token} size={132} />
               </div>
 
-              <p className="mt-2 truncate text-center text-[10px] text-slate-400">{employe.service ?? 'Sans service'}</p>
-              <p className="mt-1 break-all text-center font-mono text-[10px] text-slate-500">{employe.qr_token}</p>
+              <div className="mt-3 rounded-xl bg-green-50 px-3 py-2 text-center">
+                <p className="text-[10px] font-black uppercase tracking-wide text-green-700">Repas restants</p>
+                <p className="text-3xl font-black leading-none text-green-800">{employe.repas_restants ?? 0}</p>
+                <p className="mt-1 text-[10px] font-semibold text-green-700">1 repas par jour · double validation</p>
+              </div>
+
+              <p className="mt-2 text-center text-[9px] leading-tight text-slate-500">
+                Valable une fois scanné par l’agent Dangote à l’entrée, puis par l’agent MIAM’S.
+              </p>
+              <p className="mt-1 break-all text-center font-mono text-[9px] text-slate-400">{employe.qr_token}</p>
 
               <div className="mt-3 flex justify-center gap-1 print:hidden">
                 <button className={secondaryButtonClass} onClick={() => downloadQr(employe)} title="Télécharger le QR">
