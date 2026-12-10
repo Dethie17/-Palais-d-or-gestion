@@ -18,6 +18,9 @@
  * Auto-gestion du compte : POST /api/auth/create-user?action=update-account
  * avec { currentPassword, newUsername?, newPassword? } — réservé à l'Espace ISM,
  * à la RH Dangote et à MIAM'S MARKETS AND FOOD (pour leur propre compte).
+ * Gestion des comptes agents : POST /api/auth/create-user?action=list-agent-accounts
+ * puis ?action=update-agent-account avec { username, newUsername?, newPassword? }.
+ * La DCH gère les agents Dangote, MIAM'S gère les agents MIAM'S, dans leur entité.
  *
  * Création réservée à la Direction (admin) et au back-office MIAM'S Dangote
  * (superviseur-dangote, limité aux rôles et à l'entité de son périmètre).
@@ -30,7 +33,7 @@ import { normalizeUsername, isValidUsername, STAFF_SIGNUP_FLAG } from '../_lib/u
 import { personalQrToken } from '../_lib/qrToken.js';
 import { insertUserProfile, legacyPasswordHash } from '../_lib/profile.js';
 import { authEmailForUser, findAuthUserByEmail } from '../_lib/parentAuth.js';
-import { requireRole, callerMayCreateAgentRole, CREATE_USER_ROLES, DELETE_USER_ROLES, UPDATE_ACCOUNT_ROLES, type Caller } from '../_lib/session.js';
+import { requireRole, callerMayCreateAgentRole, agentRolesForCaller, CREATE_USER_ROLES, DELETE_USER_ROLES, UPDATE_ACCOUNT_ROLES, type Caller } from '../_lib/session.js';
 import { enforceKeyRateLimit } from '../_lib/rateLimit.js';
 import {
   handlePreflight,
@@ -124,6 +127,8 @@ async function updateOwnAccount(
   if (authLookupError || !account?.email) {
     return sendError(res, 500, 'Compte introuvable.');
   }
+  const previousEmail = account.email;
+  const didRename = wantsUsername && nextUsername !== caller.username;
 
   // Vérification du mot de passe actuel auprès du serveur Auth. Le client est
   // éphémère : la session ouverte ici ne doit jamais remplacer la clé de
@@ -150,7 +155,7 @@ async function updateOwnAccount(
     }
   }
 
-  if (wantsUsername && nextUsername !== caller.username) {
+  if (didRename) {
     const { data: existing, error: nameError } = await db
       .from('users')
       .select('username')
@@ -164,7 +169,6 @@ async function updateOwnAccount(
       return sendError(res, 409, 'Ce nom d’utilisateur est déjà utilisé.');
     }
 
-    const previousEmail = account.email;
     const { error: emailError } = await db.auth.admin.updateUserById(caller.userId, {
       email: authEmailForUser(nextUsername),
       email_confirm: true,
@@ -193,6 +197,21 @@ async function updateOwnAccount(
       password: newPassword,
     });
     if (passwordError) {
+      // Le renommage a déjà réussi : on le défait pour ne pas laisser un
+      // identifiant modifié alors que l'opération est annoncée en échec.
+      if (didRename) {
+        const { error: rollbackError } = await db
+          .from('users')
+          .update({ username: caller.username, qr_token: personalQrToken(caller.username) })
+          .eq('username', nextUsername);
+        if (!rollbackError) {
+          await db.auth.admin
+            .updateUserById(caller.userId, { email: previousEmail, email_confirm: true })
+            .catch(() => undefined);
+        } else {
+          console.error('[update-account] échec restauration identité', rollbackError.message);
+        }
+      }
       return sendError(res, 500, 'Modification du mot de passe impossible.');
     }
     // Schéma historique : la connexion de transition lit encore `users.password`.
@@ -213,6 +232,237 @@ async function updateOwnAccount(
   return sendJson(res, 200, { ok: true, username: nextUsername });
 }
 
+type AgentRole = 'agent-dangote' | 'agent-miams';
+
+interface AgentAccountRow {
+  username: string;
+  role: AgentRole;
+  entite_id: string | null;
+  created_at?: string | null;
+  auth_id?: string | null;
+}
+
+function isAgentRole(value: unknown): value is AgentRole {
+  return value === 'agent-dangote' || value === 'agent-miams';
+}
+
+function managedEntityId(caller: Caller, body: CreateBody): string {
+  const requested = typeof body.entiteId === 'string' ? body.entiteId.trim() : '';
+  if (caller.role === 'admin' && requested) return requested;
+  return (caller.entiteId ?? '').trim();
+}
+
+async function listAgentAccounts(
+  req: IncomingMessage,
+  res: ServerResponse,
+  body: CreateBody,
+  caller: Caller,
+): Promise<void> {
+  if (rejectForeignOrigin(req, res)) return;
+  if (!enforceKeyRateLimit(res, 'auth:list-agent-accounts', caller.username, 60, 60_000)) return;
+
+  const entiteId = managedEntityId(caller, body);
+  if (!entiteId) return sendError(res, 400, 'Aucune entité Dangote associée à ce compte.');
+  const roles = agentRolesForCaller(caller.role);
+  if (roles.length === 0) return sendError(res, 403, 'Droits insuffisants pour gérer les agents.');
+
+  let db;
+  try {
+    db = adminClient();
+  } catch {
+    return sendError(res, 503, 'Service indisponible. Réessayez.');
+  }
+
+  const { data, error } = await db
+    .from('users')
+    .select('username, role, entite_id, created_at')
+    .eq('entite_id', entiteId)
+    .in('role', roles)
+    .order('username', { ascending: true });
+
+  if (error) {
+    console.error('[list-agent-accounts] lecture impossible', error.code, error.message);
+    return sendError(res, 500, 'Impossible de charger les comptes agents.');
+  }
+
+  const accounts = ((data ?? []) as Array<Record<string, unknown>>)
+    .filter((row) => isAgentRole(row.role))
+    .map((row) => ({
+      username: String(row.username ?? ''),
+      role: row.role as AgentRole,
+      entiteId: (row.entite_id as string | null) ?? null,
+      createdAt: (row.created_at as string | null) ?? null,
+    }));
+
+  return sendJson(res, 200, { ok: true, accounts });
+}
+
+async function updateAgentAccount(
+  req: IncomingMessage,
+  res: ServerResponse,
+  body: CreateBody,
+  caller: Caller,
+): Promise<void> {
+  if (rejectForeignOrigin(req, res)) return;
+  if (!enforceKeyRateLimit(res, 'auth:update-agent-account', caller.username, 8, 15 * 60_000)) return;
+
+  const targetUsername = normalizeUsername(typeof body.username === 'string' ? body.username : '');
+  if (!isValidUsername(targetUsername)) {
+    return sendError(res, 400, 'Identifiant agent invalide.');
+  }
+
+  const rawNewUsername = typeof body.newUsername === 'string' ? body.newUsername.trim() : '';
+  const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+  const nextUsername = rawNewUsername ? normalizeUsername(rawNewUsername) : targetUsername;
+  const wantsUsername = nextUsername !== targetUsername;
+  const wantsPassword = newPassword.length > 0;
+
+  if (!wantsUsername && !wantsPassword) {
+    return sendError(res, 400, 'Aucune modification demandée.');
+  }
+  if (wantsUsername && !isValidUsername(nextUsername)) {
+    return sendError(res, 400, 'Nom d’utilisateur : 3 à 24 caractères (lettres, chiffres, . _ -).');
+  }
+  if (wantsPassword && newPassword.length < MIN_ACCOUNT_PASSWORD) {
+    return sendError(res, 400, 'Mot de passe de 8 caractères minimum.');
+  }
+
+  const entiteId = managedEntityId(caller, body);
+  if (!entiteId) return sendError(res, 400, 'Aucune entité Dangote associée à ce compte.');
+
+  let db;
+  try {
+    db = adminClient();
+  } catch {
+    return sendError(res, 503, 'Service indisponible. Réessayez.');
+  }
+
+  const { data: rawTarget, error: lookupError } = await db
+    .from('users')
+    .select('*')
+    .eq('username', targetUsername)
+    .maybeSingle();
+  if (lookupError) {
+    console.error('[update-agent-account] lecture impossible', lookupError.code, lookupError.message);
+    return sendError(res, 500, 'Compte agent introuvable.');
+  }
+  if (!rawTarget) return sendError(res, 404, 'Compte agent introuvable.');
+
+  const target = rawTarget as AgentAccountRow;
+  if (!isAgentRole(target.role) || !agentRolesForCaller(caller.role).includes(target.role)) {
+    return sendError(res, 403, 'Ce compte n’est pas dans votre périmètre.');
+  }
+  if (String(target.entite_id ?? '') !== entiteId) {
+    return sendError(res, 403, 'Entité non autorisée.');
+  }
+
+  const currentUsername = String(target.username ?? targetUsername);
+  let authUserId = typeof target.auth_id === 'string' ? target.auth_id : '';
+  if (!authUserId) {
+    const found = await findAuthUserByEmail(db, authEmailForUser(currentUsername));
+    authUserId = found?.id ?? '';
+  }
+  if (!authUserId) {
+    return sendError(res, 409, 'Compte d’authentification introuvable. Réinitialisez le compte.');
+  }
+
+  const previousEmail = authEmailForUser(currentUsername);
+
+  if (wantsUsername) {
+    const { data: existing, error: nameError } = await db
+      .from('users')
+      .select('username')
+      .eq('username', nextUsername)
+      .maybeSingle();
+    if (nameError) return sendError(res, 500, 'Vérification de l’identifiant impossible.');
+    if (existing) return sendError(res, 409, 'Ce nom d’utilisateur est déjà utilisé.');
+
+    const alreadyInAuth = await findAuthUserByEmail(db, authEmailForUser(nextUsername));
+    if (alreadyInAuth && alreadyInAuth.id !== authUserId) {
+      return sendError(res, 409, 'Ce nom d’utilisateur est déjà utilisé.');
+    }
+
+    const { error: emailError } = await db.auth.admin.updateUserById(authUserId, {
+      email: authEmailForUser(nextUsername),
+      email_confirm: true,
+    });
+    if (emailError) {
+      console.error('[update-agent-account] échec adresse Auth', emailError.message);
+      return sendError(res, 409, 'Ce nom d’utilisateur est déjà utilisé.');
+    }
+
+    const { error: profileError } = await db
+      .from('users')
+      .update({ username: nextUsername, qr_token: personalQrToken(nextUsername) })
+      .eq('username', currentUsername);
+    if (profileError) {
+      await db.auth.admin
+        .updateUserById(authUserId, { email: previousEmail, email_confirm: true })
+        .catch(() => undefined);
+      console.error('[update-agent-account] échec fiche métier', profileError.message);
+      return sendError(res, 500, 'Identifiant non enregistré. Réessayez.');
+    }
+  }
+
+  if (wantsPassword) {
+    const { error: passwordError } = await db.auth.admin.updateUserById(authUserId, {
+      password: newPassword,
+    });
+    if (passwordError) {
+      // Identifiant déjà renommé : on le rétablit pour que l'échec du mot de
+      // passe ne laisse pas le compte dans un état intermédiaire.
+      if (wantsUsername) {
+        const { error: rollbackError } = await db
+          .from('users')
+          .update({ username: currentUsername, qr_token: personalQrToken(currentUsername) })
+          .eq('username', nextUsername);
+        if (!rollbackError) {
+          await db.auth.admin
+            .updateUserById(authUserId, { email: previousEmail, email_confirm: true })
+            .catch(() => undefined);
+        } else {
+          console.error('[update-agent-account] échec restauration identité', rollbackError.message);
+        }
+      }
+      return sendError(res, 500, 'Modification du mot de passe impossible.');
+    }
+    const { error: legacyError } = await db
+      .from('users')
+      .update({ password: legacyPasswordHash(newPassword) })
+      .eq('username', nextUsername);
+    if (
+      legacyError &&
+      legacyError.code !== '42703' &&
+      legacyError.code !== 'PGRST204'
+    ) {
+      console.warn('[update-agent-account] empreinte historique non mise à jour', legacyError.code);
+    }
+  }
+
+  const auditRow = await db.from('dangote_audit_log').insert({
+    entite_id: entiteId,
+    acteur_id: caller.userId,
+    acteur_username: caller.username,
+    action: 'agent.credentials.update',
+    cible_type: 'users',
+    cible_id: currentUsername,
+    details: {
+      username: nextUsername,
+      identifiant_modifie: wantsUsername,
+      mot_de_passe_modifie: wantsPassword,
+    },
+  });
+  if (auditRow.error) {
+    console.warn('[update-agent-account] journal non enregistré', auditRow.error.code);
+  }
+
+  return sendJson(res, 200, {
+    ok: true,
+    username: nextUsername,
+    passwordChanged: wantsPassword,
+  });
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   if (req.method === 'OPTIONS') return handlePreflight(req, res);
   if (req.method !== 'POST') return methodNotAllowed(req, res, ['POST']);
@@ -225,6 +475,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const action = query.get('action');
   const isPasswordReset = action === 'set-password' || pathname === '/api/auth/set-password';
   const isAccountUpdate = action === 'update-account';
+  const isAgentAccountsList = action === 'list-agent-accounts';
+  const isAgentAccountUpdate = action === 'update-agent-account';
 
   const caller = await requireRole(
     req,
@@ -242,6 +494,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   if (isAccountUpdate) {
     return updateOwnAccount(req, res, body, caller);
+  }
+
+  if (isAgentAccountsList) {
+    return listAgentAccounts(req, res, body, caller);
+  }
+
+  if (isAgentAccountUpdate) {
+    return updateAgentAccount(req, res, body, caller);
   }
 
   if (isPasswordReset) {

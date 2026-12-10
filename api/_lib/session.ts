@@ -44,16 +44,22 @@ export interface Caller {
 /** Rôles autorisés à administrer les comptes et la comptabilité. */
 export const ADMIN_ONLY: AppRole[] = ['admin'];
 /** Rôles autorisés à modifier leur propre identifiant et mot de passe. */
-export const UPDATE_ACCOUNT_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'];
-/** Création de comptes : la Direction, la DCH et le back-office MIAM'S Dangote. */
+export const UPDATE_ACCOUNT_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote'];
+/** Création et gestion des comptes agents : la Direction, la DCH et le back-office MIAM'S Dangote. */
 export const CREATE_USER_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote'];
 
+/** Rôles agents dont les identifiants sont gérés par leur espace métier. */
+export const AGENT_ROLES: AppRole[] = ['agent-dangote', 'agent-miams'];
+
+export function agentRolesForCaller(callerRole: AppRole): AppRole[] {
+  if (callerRole === 'admin') return [...AGENT_ROLES];
+  if (callerRole === 'rh') return ['agent-dangote'];
+  if (callerRole === 'superviseur-dangote') return ['agent-miams'];
+  return [];
+}
+
 export function callerMayCreateAgentRole(callerRole: AppRole, targetRole: AppRole): boolean {
-  if (targetRole !== 'agent-dangote' && targetRole !== 'agent-miams') return false;
-  if (callerRole === 'admin') return true;
-  if (callerRole === 'rh') return targetRole === 'agent-dangote';
-  if (callerRole === 'superviseur-dangote') return targetRole === 'agent-miams';
-  return false;
+  return agentRolesForCaller(callerRole).includes(targetRole);
 }
 /** Rôles autorisés à valider un paiement ou servir une commande. */
 export const STAFF_OR_ADMIN: AppRole[] = ['admin', 'personnel', 'gestionnaire'];

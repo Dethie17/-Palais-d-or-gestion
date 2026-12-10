@@ -79,6 +79,7 @@ import {
 } from '@/components/dangote/DangoteUI';
 import DangoteAccountSettings from '@/components/dangote/DangoteAccountSettings';
 import DangoteAgentAccountsPanel from '@/components/dangote/DangoteAgentAccountsPanel';
+import DangoteControlHistoryPanel from '@/components/dangote/DangoteControlHistoryPanel';
 import DangoteEmployeeDialog from '@/components/dangote/DangoteEmployeeDialog';
 import DangoteEmployeeHistoryDialog from '@/components/dangote/DangoteEmployeeHistoryDialog';
 import DangoteCardRechargeDialog from '@/components/dangote/DangoteCardRechargeDialog';
@@ -498,6 +499,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
           <TabsTrigger value="employes" className="gap-1.5"><Users className="h-4 w-4" /> Employés</TabsTrigger>
           <TabsTrigger value="paiements" className="gap-1.5"><Wallet className="h-4 w-4" /> Subvention</TabsTrigger>
           <TabsTrigger value="rapports" className="gap-1.5"><BarChart3 className="h-4 w-4" /> Rapports</TabsTrigger>
+          <TabsTrigger value="suivi" className="gap-1.5"><History className="h-4 w-4" /> Suivi &amp; contrôle</TabsTrigger>
           <TabsTrigger value="parametres" className="gap-1.5"><Settings className="h-4 w-4" /> Paramètres</TabsTrigger>
         </TabsList>
 
@@ -631,7 +633,7 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
         <TabsContent value="employes" className="space-y-4">
           <Panel
             title={`Employés (${employes.length})`}
-            description="Fiches, plafonds, bons de repas et historique complet de consommation."
+            description="Fiches, plafonds, cartes employés et historique complet de consommation."
             actions={
               <>
                 <input
@@ -955,34 +957,10 @@ const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) 
             )}
           </Panel>
 
-          <Panel title="Journal d’audit" description="Les 60 dernières actions sensibles.">
-            {(dashboard?.audit ?? []).length === 0 ? (
-              <EmptyState title="Aucune action enregistrée" />
-            ) : (
-              <div className="max-h-72 overflow-y-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2">Date</th>
-                      <th className="px-3 py-2">Acteur</th>
-                      <th className="px-3 py-2">Action</th>
-                      <th className="px-3 py-2">Cible</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(dashboard?.audit ?? []).map((row) => (
-                      <tr key={row.id} className="border-t border-slate-100">
-                        <td className="px-3 py-2 text-slate-600">{formatDateFr(row.created_at)}<span className="block text-xs text-slate-400">{formatTimeFr(row.created_at)}</span></td>
-                        <td className="px-3 py-2 font-bold text-slate-700">{row.acteur_username ?? 'système'}</td>
-                        <td className="px-3 py-2">{row.action}</td>
-                        <td className="px-3 py-2 text-xs text-slate-500">{row.cible_type ?? '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
+        </TabsContent>
+
+        <TabsContent value="suivi" className="space-y-4">
+          <DangoteControlHistoryPanel entiteId={entiteId} employes={employes} devise={devise} />
         </TabsContent>
 
         <TabsContent value="parametres" className="space-y-4">

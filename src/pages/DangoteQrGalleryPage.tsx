@@ -78,20 +78,20 @@ const DangoteQrGalleryPage = () => {
   };
 
   if (!allowed) {
-    return <div className="p-8 font-bold text-red-600">Accès réservé à la RH et à MIAM'S MARKETS AND FOOD.</div>;
+    return <div className="p-8 font-bold text-red-600">Accès réservé à la RH, à MIAM'S MARKETS AND FOOD et à la Direction.</div>;
   }
 
   if (loading) {
-    return <div className="p-4 lg:p-8"><LoadingState label="Chargement des QR employés…" /></div>;
+    return <div className="p-4 lg:p-8"><LoadingState label="Chargement des cartes employés…" /></div>;
   }
 
   return (
     <div className="space-y-6 p-4 lg:p-8">
       <div className="print:hidden">
         <DangotePageHeader
-          eyebrow="Bons repas"
-          title="Bons repas employés"
-          description="Chaque bon porte le QR de l’employé et son solde de repas. Impression sur papier, remise nominative."
+          eyebrow="Cartes employés"
+          title="Cartes employés Dangote"
+          description="Chaque carte porte le QR de l’employé et son solde de repas. Impression sur papier, remise nominative."
           icon={<QrCode className="h-5 w-5" />}
           actions={
             <button className={primaryButtonClass} onClick={() => window.print()}>
@@ -104,13 +104,13 @@ const DangoteQrGalleryPage = () => {
       {error ? <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
 
       <div className="grid gap-3 sm:grid-cols-3 print:hidden">
-        <StatCard label="Bons imprimables" value={employes.length} icon={<Users className="h-5 w-5" />} />
+        <StatCard label="Cartes imprimables" value={employes.length} icon={<Users className="h-5 w-5" />} />
         <StatCard label="Employés actifs" value={employes.filter((employe) => employe.actif).length} tone="green" icon={<ShieldCheck className="h-5 w-5" />} />
         <StatCard label="Repas en circulation" value={employes.reduce((total, employe) => total + (employe.repas_restants ?? 0), 0)} tone="blue" />
       </div>
 
       <div className="print:hidden">
-        <Panel title="Filtres" description="Affinez la planche avant impression.">
+        <Panel title="Filtres" description="Affinez les cartes employés avant impression.">
           <div className="grid gap-2 sm:grid-cols-[1fr_220px_auto]">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -136,13 +136,13 @@ const DangoteQrGalleryPage = () => {
             </label>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            {filtered.length} badge(s) affiché(s). L’impression utilise une grille de 3 colonnes.
+            {filtered.length} carte(s) affichée(s). L’impression utilise une grille de 3 colonnes.
           </p>
         </Panel>
       </div>
 
       {filtered.length === 0 ? (
-        <EmptyState title="Aucun employé à afficher" description={search || service ? 'Modifiez les filtres.' : 'Ajoutez des employés depuis l’espace RH.'} />
+        <EmptyState title="Aucune carte employé à afficher" description={search || service ? 'Modifiez les filtres.' : 'Ajoutez des employés depuis l’espace RH.'} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 print:grid-cols-3 print:gap-3">
           {filtered.map((employe) => (
@@ -152,7 +152,7 @@ const DangoteQrGalleryPage = () => {
               className="break-inside-avoid rounded-2xl border-2 border-dashed border-slate-300 bg-white p-4 shadow-sm print:shadow-none"
             >
               <div className="text-center">
-                <p className="text-[10px] font-black uppercase tracking-[0.25em] text-green-700">Bon de repas</p>
+                <p className="text-[10px] font-black uppercase tracking-[0.25em] text-green-700">Carte employé</p>
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">MIAM’S · Dangote</p>
               </div>
 

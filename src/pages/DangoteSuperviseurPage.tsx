@@ -1,30 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   Banknote,
   CalendarDays,
-  Camera,
-  CheckCircle2,
   CreditCard,
   Download,
   History,
   Loader2,
   Plus,
-  QrCode,
   RefreshCw,
   Save,
-  ScanLine,
-  Search,
   Settings,
-  ShieldCheck,
-  StopCircle,
   Trash2,
   Users,
   UtensilsCrossed,
   Wallet,
   XCircle,
 } from 'lucide-react';
-import { Html5Qrcode } from 'html5-qrcode';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -42,7 +33,7 @@ import {
   statutRepasLabel,
   todayIso,
 } from '@/lib/dangote';
-import type { DangoteApiResponse, DangoteDashboard, DangoteEmploye, DangoteMenu, DangoteRepas } from '@/types/dangote';
+import type { DangoteDashboard, DangoteEmploye, DangoteMenu, DangoteRepas } from '@/types/dangote';
 import {
   Dialog,
   DialogContent,
@@ -67,6 +58,7 @@ import {
 } from '@/components/dangote/DangoteUI';
 import DangoteAccountSettings from '@/components/dangote/DangoteAccountSettings';
 import DangoteAgentAccountsPanel from '@/components/dangote/DangoteAgentAccountsPanel';
+import DangoteControlHistoryPanel from '@/components/dangote/DangoteControlHistoryPanel';
 import DangoteCardRechargeDialog from '@/components/dangote/DangoteCardRechargeDialog';
 import DangoteMenuDialog from '@/components/dangote/DangoteMenuDialog';
 import DangoteCataloguePanel from '@/components/dangote/DangoteCataloguePanel';
@@ -110,24 +102,11 @@ const DangoteSuperviseurPage = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState('validation');
+  const [tab, setTab] = useState('commandes');
   const [cardRecharge, setCardRecharge] = useState<{ open: boolean; employe: DangoteEmploye | null }>({
     open: false,
     employe: null,
   });
-
-  const [qrInput, setQrInput] = useState('');
-  const [manualSearch, setManualSearch] = useState('');
-  const [selected, setSelected] = useState<DangoteEmploye | null>(null);
-  const [typeRepas, setTypeRepas] = useState<'standard' | 'premium'>('standard');
-  const [selectionSource, setSelectionSource] = useState<'qr' | 'manuel'>('manuel');
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [validationResult, setValidationResult] = useState<DangoteApiResponse | null>(null);
-  const [validating, setValidating] = useState(false);
-
-  const [scanning, setScanning] = useState(false);
-  const scannerRef = useRef<Html5Qrcode | null>(null);
-  const scannerStartedRef = useRef(false);
 
   const [orderSearch, setOrderSearch] = useState('');
   const [cancelling, setCancelling] = useState<string | null>(null);
@@ -185,12 +164,6 @@ const DangoteSuperviseurPage = () => {
     });
   }, [dashboard?.parametres]);
 
-  useEffect(() => () => {
-    if (scannerRef.current && scannerStartedRef.current) {
-      void scannerRef.current.stop().catch(() => undefined);
-    }
-  }, []);
-
   const parametres = dashboard?.parametres ?? null;
   const devise = parametres?.devise ?? 'FCFA';
   const employes = dashboard?.employes ?? [];
@@ -211,12 +184,6 @@ const DangoteSuperviseurPage = () => {
     () => (dashboard?.menus ?? []).filter((menu) => menu.date_jour === today && menu.actif),
     [dashboard?.menus, today],
   );
-
-  const priceFor = (type: 'standard' | 'premium') => {
-    const menu = todayMenus.find((item) => item.type_repas === type);
-    if (menu) return num(menu.prix);
-    return num(type === 'premium' ? parametres?.prix_premium : parametres?.prix_standard);
-  };
 
   const menuFor = (type: 'standard' | 'premium') =>
     (dashboard?.menus ?? []).find((menu) => menu.date_jour === menuDate && menu.type_repas === type) ?? null;
@@ -272,40 +239,6 @@ const DangoteSuperviseurPage = () => {
     }
   };
 
-  const employeeToday = useMemo(() => {
-    if (!selected) return { repas: 0, subventionnes: 0, subventionnesMois: 0, depense: 0, mois: 0, depenseMois: 0 };
-    const mine = repas.filter((row) => row.employe_id === selected.id && row.statut === 'valide');
-    const monthStart = monthStartIso();
-    return {
-      repas: mine.filter((row) => row.date_jour === today).length,
-      subventionnes: mine.filter((row) => row.date_jour === today && num(row.subvention_appliquee) > 0).length,
-      subventionnesMois: mine.filter((row) => row.date_jour >= monthStart && num(row.subvention_appliquee) > 0).length,
-      depense: mine.filter((row) => row.date_jour === today).reduce((sum, row) => sum + num(row.retenue_salaire), 0),
-      mois: mine.filter((row) => row.date_jour >= monthStart).length,
-      depenseMois: mine.filter((row) => row.date_jour >= monthStart).reduce((sum, row) => sum + num(row.retenue_salaire), 0),
-    };
-  }, [selected, repas, today]);
-
-  const estimate = useMemo(() => {
-    const prix = priceFor(typeRepas);
-    const quotaJour = num(parametres?.quota_repas_jour ?? 1);
-    const quotaMois = num(parametres?.quota_repas_mois ?? 22);
-    const auto = parametres?.auto_subvention !== false;
-    const subvention = auto && employeeToday.subventionnes < quotaJour && employeeToday.subventionnesMois < quotaMois
-      ? Math.min(num(parametres?.subvention_jour), prix)
-      : 0;
-    return { prix, subvention, retenue: Math.max(0, prix - subvention) };
-  }, [typeRepas, parametres, employeeToday, todayMenus]);
-
-  const filteredManual = useMemo(() => {
-    const needle = manualSearch.trim().toLowerCase();
-    if (!needle) return [];
-    return employes.filter((employe) => (
-      employe.actif
-      && `${employe.prenom} ${employe.nom} ${employe.matricule} ${employe.service ?? ''}`.toLowerCase().includes(needle)
-    )).slice(0, 8);
-  }, [employes, manualSearch]);
-
   const filteredOrders = useMemo(() => {
     const needle = orderSearch.trim().toLowerCase();
     if (!needle) return todayRepas;
@@ -324,115 +257,6 @@ const DangoteSuperviseurPage = () => {
     retenues: todayValid.reduce((sum, row) => sum + num(row.retenue_salaire), 0),
     chiffreAffaires: todayValid.reduce((sum, row) => sum + num(row.prix), 0),
   }), [todayValid]);
-
-  const findEmployee = (value?: string, source: 'qr' | 'manuel' = 'manuel') => {
-    const token = (value ?? qrInput).trim();
-    if (!token) return;
-    const found = employes.find((employe) => employe.qr_token === token)
-      ?? employes.find((employe) => employe.matricule.toLowerCase() === token.toLowerCase());
-    setSelectionSource(source);
-    setValidationResult(null);
-    if (!found) {
-      setSelected(null);
-      setValidationError(`Aucun employé ne correspond à « ${token} ».`);
-      return;
-    }
-    if (!found.actif) {
-      setSelected(found);
-      setValidationError('Ce compte employé est désactivé. Contactez la RH.');
-      return;
-    }
-    setSelected(found);
-    setValidationError(null);
-    if (source === 'qr') setHistoryEmployee(found);
-  };
-
-  const startScan = async () => {
-    if (scanning || scannerStartedRef.current) return;
-    setValidationError(null);
-    setScanning(true);
-    try {
-      const scanner = new Html5Qrcode('dangote-scanner');
-      scannerRef.current = scanner;
-      scannerStartedRef.current = true;
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: 240 },
-        (text) => {
-          setQrInput(text);
-          findEmployee(text, 'qr');
-          void stopScan();
-        },
-        () => undefined,
-      );
-    } catch {
-      scannerStartedRef.current = false;
-      scannerRef.current = null;
-      setScanning(false);
-      setValidationError('Caméra indisponible. Saisissez le QR ou le matricule manuellement.');
-    }
-  };
-
-  const stopScan = async () => {
-    const scanner = scannerRef.current;
-    scannerRef.current = null;
-    if (scanner && scannerStartedRef.current) {
-      scannerStartedRef.current = false;
-      await scanner.stop().catch(() => undefined);
-    }
-    setScanning(false);
-  };
-
-  const validateMeal = async () => {
-    if (!selected) return;
-    if (selected.actif === false) {
-      setValidationError('Employé désactivé.');
-      return;
-    }
-    if (employeeToday.repas > 0) {
-      setValidationError(
-        `${employeeName(selected)} a déjà un repas validé aujourd’hui. Un seul repas par jour.`,
-      );
-      return;
-    }
-    setValidating(true);
-    setValidationError(null);
-    setValidationResult(null);
-    try {
-      const menu = todayMenus.find((item) => item.type_repas === typeRepas);
-      const result = await dangoteApi<DangoteApiResponse>('meal.validate', {
-        entiteId,
-        employeId: selected.id,
-        typeRepas,
-        menuId: menu?.id ?? undefined,
-        quantite: 1,
-        source: selectionSource,
-      });
-      setValidationResult(result);
-      toast.success(`Repas validé pour ${employeeName(selected)}.`);
-      await load(true);
-    } catch (err) {
-      const apiError = err as Error & { payload?: DangoteApiResponse };
-      const message = apiError.payload?.message ?? apiError.message;
-      setValidationError(
-        /budget insuffisant/i.test(message)
-          ? 'Compte repas non crédité. La RH doit effectuer une recharge SycaPay.'
-          : message,
-      );
-    } finally {
-      setValidating(false);
-    }
-  };
-
-  const resetValidation = () => {
-    setSelected(null);
-    setQrInput('');
-    setManualSearch('');
-    setValidationError(null);
-    setValidationResult(null);
-    setTypeRepas('standard');
-    setSelectionSource('manuel');
-  };
 
   const cancelMeal = async (repasRow: DangoteRepas) => {
     const motif = window.prompt('Motif d’annulation (facultatif) :', 'Erreur de saisie');
@@ -484,7 +308,7 @@ const DangoteSuperviseurPage = () => {
       <DangotePageHeader
         eyebrow="Comptoir MIAM'S MARKETS AND FOOD"
         title="MIAM'S MARKETS AND FOOD"
-        description="Scannez les QR, validez les repas et suivez le service du jour."
+        description="Supervisez les commandes, les employés et les menus du service MIAM’S."
         icon={<UtensilsCrossed className="h-5 w-5" />}
         actions={
           <>
@@ -526,190 +350,13 @@ const DangoteSuperviseurPage = () => {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-slate-100 p-1">
-          <TabsTrigger value="validation" className="gap-1.5"><ScanLine className="h-4 w-4" /> Validation</TabsTrigger>
           <TabsTrigger value="commandes" className="gap-1.5"><UtensilsCrossed className="h-4 w-4" /> Commandes du jour</TabsTrigger>
           <TabsTrigger value="employes" className="gap-1.5"><Users className="h-4 w-4" /> Employés</TabsTrigger>
           <TabsTrigger value="menus" className="gap-1.5"><UtensilsCrossed className="h-4 w-4" /> Menus &amp; catalogue</TabsTrigger>
           <TabsTrigger value="rapports" className="gap-1.5"><CalendarDays className="h-4 w-4" /> Rapports</TabsTrigger>
+          <TabsTrigger value="suivi" className="gap-1.5"><History className="h-4 w-4" /> Suivi &amp; contrôle</TabsTrigger>
           <TabsTrigger value="parametres" className="gap-1.5"><Settings className="h-4 w-4" /> Paramètres</TabsTrigger>
         </TabsList>
-
-        <TabsContent value="validation" className="space-y-4">
-          <div className="grid gap-4 xl:grid-cols-[1fr_1fr]">
-            <Panel title="Scanner un QR" description="Caméra ou saisie manuelle du QR / matricule.">
-              <div className="space-y-3">
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    className={inputClass}
-                    value={qrInput}
-                    onChange={(event) => setQrInput(event.target.value)}
-                    onKeyDown={(event) => { if (event.key === 'Enter') findEmployee(); }}
-                    placeholder="QR token ou matricule"
-                  />
-                  <button className={primaryButtonClass} onClick={() => findEmployee()}>
-                    <Search className="h-4 w-4" /> Chercher
-                  </button>
-                  <button className={scanning ? dangerButtonClass : secondaryButtonClass} onClick={() => void (scanning ? stopScan() : startScan())}>
-                    {scanning ? <StopCircle className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
-                    {scanning ? 'Arrêter' : 'Scanner'}
-                  </button>
-                </div>
-
-                <div id="dangote-scanner" className="mx-auto w-full max-w-sm overflow-hidden rounded-2xl" />
-
-                {!scanning ? (
-                  <p className="text-xs text-slate-500">
-                    Astuce : le QR est lisible depuis la galerie RH ou depuis le téléphone de l’employé. Le matricule fonctionne aussi.
-                  </p>
-                ) : null}
-
-                <div className="rounded-2xl border border-slate-200 p-3">
-                  <p className="mb-2 text-xs font-black uppercase tracking-wide text-slate-400">Sélection manuelle</p>
-                  <input
-                    className={inputClass}
-                    value={manualSearch}
-                    onChange={(event) => setManualSearch(event.target.value)}
-                    placeholder="Nom, matricule ou service…"
-                  />
-                  {filteredManual.length > 0 ? (
-                    <div className="mt-2 space-y-1">
-                      {filteredManual.map((employe) => (
-                        <button
-                          key={employe.id}
-                          className="flex w-full items-center gap-2 rounded-xl border border-slate-100 px-3 py-2 text-left hover:bg-slate-50"
-                          onClick={() => {
-                            setSelected(employe);
-                            setQrInput(employe.qr_token);
-                            setSelectionSource('manuel');
-                            setValidationError(null);
-                            setValidationResult(null);
-                          }}
-                        >
-                          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-green-100 text-xs font-black text-green-800">
-                            {employeeInitials(employe)}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-bold text-slate-800">{employeeName(employe)}</span>
-                            <span className="block text-xs text-slate-500">{employe.matricule} · {employe.service ?? '—'}</span>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            </Panel>
-
-            <Panel title="Valider le repas" description="Le serveur applique les quotas, plafonds et la subvention.">
-              {!selected ? (
-                <EmptyState title="Aucun employé sélectionné" description="Scannez un QR ou choisissez un employé pour afficher sa situation." icon={<QrCode className="h-8 w-8" />} />
-              ) : (
-                <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-3 rounded-2xl bg-slate-50 p-3">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-sm font-black text-green-800">
-                        {employeeInitials(selected)}
-                      </span>
-                      <div>
-                        <p className="font-black text-slate-900">{employeeName(selected)}</p>
-                        <p className="text-xs text-slate-500">{selected.matricule} · {selected.service ?? 'Sans service'} · {selected.poste ?? '—'}</p>
-                      </div>
-                    </div>
-                    <StatusBadge tone={selected.actif ? 'green' : 'red'}>{selected.actif ? 'Actif' : 'Désactivé'}</StatusBadge>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="rounded-xl border border-slate-100 p-2">
-                      <p className="text-slate-500">Repas aujourd’hui</p>
-                      <p className="text-lg font-black text-slate-900">{employeeToday.repas}</p>
-                    </div>
-                    <div className="rounded-xl border border-slate-100 p-2">
-                      <p className="text-slate-500">Repas ce mois</p>
-                      <p className="text-lg font-black text-slate-900">{employeeToday.mois}</p>
-                    </div>
-                    <div className="rounded-xl border border-slate-100 p-2">
-                      <p className="text-slate-500">Dépense du jour</p>
-                      <p className="text-sm font-black text-slate-900">{formatMoney(employeeToday.depense, devise)}</p>
-                      <p className="text-[11px] text-slate-400">Plafond : {selected.plafond_journalier != null ? formatMoney(selected.plafond_journalier, devise) : 'libre'}</p>
-                    </div>
-                    <div className="rounded-xl border border-slate-100 p-2">
-                      <p className="text-slate-500">Dépense du mois</p>
-                      <p className="text-sm font-black text-slate-900">{formatMoney(employeeToday.depenseMois, devise)}</p>
-                      <p className="text-[11px] text-slate-400">Plafond : {selected.plafond_mensuel != null ? formatMoney(selected.plafond_mensuel, devise) : 'libre'}</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {(['standard', 'premium'] as const).map((type) => (
-                      <button
-                        key={type}
-                        onClick={() => setTypeRepas(type)}
-                        className={`rounded-xl border px-3 py-3 text-left transition ${
-                          typeRepas === type ? 'border-green-700 bg-green-50' : 'border-slate-200 bg-white hover:bg-slate-50'
-                        }`}
-                      >
-                        <p className="text-xs font-black uppercase tracking-wide text-slate-500">{type}</p>
-                        <p className="mt-1 text-lg font-black text-slate-900">{formatMoney(priceFor(type), devise)}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {todayMenus.find((menu) => menu.type_repas === type)?.titre ?? 'Prix paramètres'}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="rounded-2xl border border-green-200 bg-green-50 p-3 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="text-green-900">Prix</span>
-                      <span className="font-bold text-green-900">{formatMoney(estimate.prix, devise)}</span>
-                    </div>
-                    <div className="mt-1 flex items-center justify-between">
-                      <span className="text-green-800">Subvention estimée</span>
-                      <span className="font-bold text-green-800">−{formatMoney(estimate.subvention, devise)}</span>
-                    </div>
-                    <div className="mt-1 flex items-center justify-between border-t border-green-200 pt-1">
-                      <span className="font-bold text-green-900">Retenue estimée</span>
-                      <span className="font-black text-green-900">{formatMoney(estimate.retenue, devise)}</span>
-                    </div>
-                  </div>
-
-                  {validationError ? (
-                    <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                      <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <p>{validationError}</p>
-                    </div>
-                  ) : null}
-
-                  {validationResult ? (
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-                      <div className="flex items-center gap-2 text-emerald-900">
-                        <CheckCircle2 className="h-5 w-5" />
-                        <p className="font-black">Repas validé</p>
-                      </div>
-                      <p className="mt-1 text-sm text-emerald-800">
-                        {validationResult.prenom} {validationResult.nom} — {validationResult.type_repas}. Retenue : {formatMoney(num(validationResult.retenue), devise)}.
-                      </p>
-                      <p className="text-xs text-emerald-700">Le repas est enregistré et la retenue sera reportée sur le salaire.</p>
-                      <button className={`${secondaryButtonClass} mt-3`} onClick={resetValidation}>
-                        <QrCode className="h-4 w-4" /> Nouveau scan
-                      </button>
-                    </div>
-                  ) : (
-                    <button className={`${primaryButtonClass} w-full`} disabled={validating || !selected.actif} onClick={() => void validateMeal()}>
-                      {validating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                      {validating ? 'Validation…' : 'Valider le repas'}
-                    </button>
-                  )}
-
-                  {validationResult ? null : (
-                    <button className={secondaryButtonClass} onClick={resetValidation}>
-                      Annuler la sélection
-                    </button>
-                  )}
-                </div>
-              )}
-            </Panel>
-          </div>
-        </TabsContent>
 
         <TabsContent value="commandes" className="space-y-4">
           <Panel
@@ -1018,6 +665,10 @@ const DangoteSuperviseurPage = () => {
               </div>
             )}
           </Panel>
+        </TabsContent>
+
+        <TabsContent value="suivi" className="space-y-4">
+          <DangoteControlHistoryPanel entiteId={entiteId} employes={employes} devise={devise} showAudit={false} />
         </TabsContent>
 
         <TabsContent value="parametres" className="space-y-4">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callerMayCreateAgentRole } from '../../api/_lib/session';
+import { agentRolesForCaller, callerMayCreateAgentRole, UPDATE_ACCOUNT_ROLES } from '../../api/_lib/session';
 import { dangoteEmployeeHistoryCsvLines } from '@/lib/dangote';
 import type { DangoteEmploye, DangoteEntree, DangoteRepas } from '@/types/dangote';
 
@@ -20,6 +20,19 @@ describe('Gestion des agents Dangote par espace', () => {
     expect(callerMayCreateAgentRole('admin', 'agent-miams')).toBe(true);
     expect(callerMayCreateAgentRole('agent-dangote', 'agent-dangote')).toBe(false);
     expect(callerMayCreateAgentRole('agent-miams', 'agent-miams')).toBe(false);
+  });
+
+  it('réserve la gestion des agents à leur espace métier', () => {
+    expect(agentRolesForCaller('rh')).toEqual(['agent-dangote']);
+    expect(agentRolesForCaller('superviseur-dangote')).toEqual(['agent-miams']);
+    expect(agentRolesForCaller('admin')).toEqual(['agent-dangote', 'agent-miams']);
+    expect(agentRolesForCaller('agent-dangote')).toEqual([]);
+    expect(agentRolesForCaller('agent-miams')).toEqual([]);
+  });
+
+  it('interdit aux agents de modifier eux-mêmes leurs identifiants', () => {
+    expect(UPDATE_ACCOUNT_ROLES).not.toContain('agent-dangote');
+    expect(UPDATE_ACCOUNT_ROLES).not.toContain('agent-miams');
   });
 });
 

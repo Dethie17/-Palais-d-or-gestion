@@ -83,7 +83,7 @@ export type UserRole = 'client' | 'personnel' | 'gestionnaire' | 'admin' | 'rh' 
 
 const VALID_ROLES: UserRole[] = ['client', 'personnel', 'gestionnaire', 'admin', 'rh', 'superviseur-dangote', 'employe-dangote', 'agent-dangote', 'agent-miams'];
 
-const SELF_MANAGED_ROLES: UserRole[] = ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'];
+const SELF_MANAGED_ROLES: UserRole[] = ['admin', 'rh', 'superviseur-dangote'];
 
 const isSelfManagedRole = (role?: UserRole) => role != null && SELF_MANAGED_ROLES.includes(role);
 
@@ -846,6 +846,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         error: 'Mot de passe géré uniquement par la Direction (Paramètres → Comptes).',
       };
     }
+    if (user.role === 'agent-dangote' || user.role === 'agent-miams') {
+      return {
+        ok: false,
+        error:
+          user.role === 'agent-dangote'
+            ? 'Votre mot de passe est géré par la Direction du Capital Humain Dangote.'
+            : "Votre mot de passe est géré par MIAM'S MARKETS AND FOOD.",
+      };
+    }
     if (!currentPassword) {
       return { ok: false, error: 'Saisissez votre mot de passe actuel.' };
     }
@@ -908,6 +917,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     newUsername: string,
     currentPassword: string,
   ): Promise<AccountUpdateResult> => {
+    if (user?.role === 'agent-dangote' || user?.role === 'agent-miams') {
+      return {
+        ok: false,
+        error:
+          user.role === 'agent-dangote'
+            ? 'Votre identifiant est géré par la Direction du Capital Humain Dangote.'
+            : "Votre identifiant est géré par MIAM'S MARKETS AND FOOD.",
+      };
+    }
     if (!user || !isSelfManagedRole(user.role)) {
       return { ok: false, error: 'Action réservée à l’Espace ISM, à la RH et à MIAM’S MARKETS AND FOOD.' };
     }

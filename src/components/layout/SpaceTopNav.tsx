@@ -40,7 +40,7 @@ const NAV: { page: PageName; label: string; icon: React.ReactNode; roles: UserRo
   { page: 'import-eleves', label: 'Import', icon: <FileSpreadsheet aria-hidden className="w-4 h-4" />, roles: ['admin'] },
   { page: 'entities', label: 'Entités', icon: <Building2 aria-hidden className="w-4 h-4" />, roles: ['personnel'] },
   { page: 'dangote-rh', label: 'Espace RH', icon: <Building2 aria-hidden className="w-4 h-4" />, roles: ['rh'] },
-  { page: 'dangote-qrgallery', label: 'Bons repas', icon: <QrCode aria-hidden className="w-4 h-4" />, roles: ['rh'] },
+  { page: 'dangote-qrgallery', label: 'Cartes employés', icon: <QrCode aria-hidden className="w-4 h-4" />, roles: ['rh'] },
   { page: 'profile', label: 'Mon compte', icon: <UserRound aria-hidden className="w-4 h-4" />, roles: ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'] },
   { page: 'dangote-superviseur', label: "MIAM'S MARKETS AND FOOD", icon: <UtensilsCrossed aria-hidden className="w-4 h-4" />, roles: ['superviseur-dangote'] },
   { page: 'dangote-agent-entree', label: 'Scan entrée', icon: <ScanLine aria-hidden className="w-4 h-4" />, roles: ['agent-dangote'] },

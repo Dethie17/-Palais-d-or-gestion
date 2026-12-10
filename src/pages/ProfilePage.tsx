@@ -13,17 +13,18 @@ import {
 } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
-const selfManagedRoles = ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'] as const;
+const selfManagedRoles = ['admin', 'rh', 'superviseur-dangote'] as const;
 
 const isSelfManagedRoleForProfile = (role: string): boolean =>
   (selfManagedRoles as readonly string[]).includes(role);
 
 /**
  * Profil — compte de l'utilisateur connecté.
- * L'Espace ISM, la RH Dangote, MIAM'S MARKETS AND FOOD et les agents de
- * terrain gèrent eux-mêmes leur identifiant de connexion et leur mot de passe
- * (vérification du mot de passe actuel côté serveur). Les autres profils
- * disposent de la déconnexion et, pour les parents, du mot de passe.
+ * L'Espace ISM, la RH Dangote et MIAM'S MARKETS AND FOOD gèrent eux-mêmes
+ * leur identifiant de connexion et leur mot de passe (vérification du mot de
+ * passe actuel côté serveur). Les identifiants des agents Dangote/MIAM'S sont
+ * gérés par leur espace métier. Les autres profils disposent de la déconnexion
+ * et, pour les parents, du mot de passe.
  */
 const ProfilePage = () => {
   const { user, logout, changePassword, changeUsername } = useAuth();
@@ -49,6 +50,18 @@ const ProfilePage = () => {
   const canChangeUsername = isSelfManagedRoleForProfile(user.role);
   const minPasswordLength = user.role === 'client' ? 6 : 8;
   const RoleIcon = roleDef.icon;
+  const agentManagedBy =
+    user.role === 'agent-dangote'
+      ? 'la Direction du Capital Humain Dangote'
+      : user.role === 'agent-miams'
+        ? "MIAM'S MARKETS AND FOOD"
+        : null;
+  const passwordManagerLabel =
+    user.role === 'agent-dangote'
+      ? 'la RH Dangote'
+      : user.role === 'agent-miams'
+        ? "MIAM'S"
+        : 'la Direction';
 
   const closePasswordModal = () => {
     setShowChangePassword(false);
@@ -261,7 +274,9 @@ const ProfilePage = () => {
             <p className="text-xs text-slate-500 mt-1 leading-relaxed">
               {canChangeOwnPassword
                 ? `${minPasswordLength} caractères minimum. Le mot de passe actuel est demandé à chaque changement.`
-                : 'Votre mot de passe est géré par la Direction (Paramètres → Comptes).'}
+                : agentManagedBy
+                  ? `Votre identifiant et votre mot de passe sont gérés par ${agentManagedBy}.`
+                  : 'Votre mot de passe est géré par la Direction (Paramètres → Comptes).'}
             </p>
           </div>
         </div>
@@ -275,7 +290,7 @@ const ProfilePage = () => {
           </button>
         ) : (
           <p className="mt-4 w-full py-3 rounded-xl bg-slate-100 text-slate-500 font-bold text-sm flex items-center justify-center gap-2">
-            <Lock className="w-4 h-4" /> Mot de passe géré par la Direction
+            <Lock className="w-4 h-4" /> Mot de passe géré par {passwordManagerLabel}
           </p>
         )}
       </section>

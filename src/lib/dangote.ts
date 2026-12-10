@@ -485,6 +485,83 @@ export async function fetchDangoteEmployeeHistory(
   return { repas: repas.rows, entrees: entrees.rows, error: null };
 }
 
+export interface DangoteControlHistory {
+  audit: DangoteAuditLog[];
+  entrees: DangoteEntree[];
+  repas: DangoteRepas[];
+  error: string | null;
+}
+
+/**
+ * Journal global de suivi : combine les scans d'entrée, les validations /
+ * annulations de repas et les actions administratives. Le journal d'audit
+ * seul ne contient pas les scans et validations courants.
+ */
+export async function fetchDangoteControlHistory(
+  entiteId: string,
+  debut: string,
+  fin: string,
+  includeAudit = true,
+): Promise<DangoteControlHistory> {
+  if (!entiteId) {
+    return {
+      audit: [],
+      entrees: [],
+      repas: [],
+      error: 'Aucune entité Dangote associée à ce compte.',
+    };
+  }
+
+  const [audit, entrees, repas] = await Promise.all([
+    includeAudit
+      ? rows<DangoteAuditLog>(
+        supabase
+          .from('dangote_audit_log')
+          .select('*')
+          .eq('entite_id', entiteId)
+          .gte('created_at', `${debut}T00:00:00`)
+          .lte('created_at', `${fin}T23:59:59.999`)
+          .order('created_at', { ascending: false })
+          .limit(2000),
+      )
+      : Promise.resolve({ rows: [] as DangoteAuditLog[], error: null }),
+    rows<DangoteEntree>(
+      supabase
+        .from('dangote_entrees')
+        .select('*')
+        .eq('entite_id', entiteId)
+        .gte('date_jour', debut)
+        .lte('date_jour', fin)
+        .order('scanne_le', { ascending: false })
+        .limit(3000),
+    ),
+    rows<DangoteRepas>(
+      supabase
+        .from('dangote_repas')
+        .select('*')
+        .eq('entite_id', entiteId)
+        .gte('date_jour', debut)
+        .lte('date_jour', fin)
+        .order('created_at', { ascending: false })
+        .limit(3000),
+    ),
+  ]);
+
+  const error = audit.error ?? entrees.error ?? repas.error;
+  if (error) {
+    return {
+      audit: [],
+      entrees: [],
+      repas: [],
+      error: isDangoteSchemaMissing(error)
+        ? 'Module Dangote Pro non installé. Exécutez supabase-dangote-bon-20.sql dans Supabase.'
+        : error.message ?? 'Impossible de charger le suivi et contrôle.',
+    };
+  }
+
+  return { audit: audit.rows, entrees: entrees.rows, repas: repas.rows, error: null };
+}
+
 export function dangoteEmployeeHistoryCsvLines(
   employe: Pick<DangoteEmploye, 'nom' | 'prenom' | 'matricule' | 'service'>,
   repas: DangoteRepas[],

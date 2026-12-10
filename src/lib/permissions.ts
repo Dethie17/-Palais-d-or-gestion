@@ -100,7 +100,7 @@ export const PAGE_LABEL: Record<PageName, string> = {
   entities: 'Entités',
   'dangote-rh': 'Espace Direction du Capital Humain Dangote',
   'dangote-superviseur': "MIAM'S MARKETS AND FOOD",
-  'dangote-qrgallery': 'Gallerie QR Code',
+  'dangote-qrgallery': 'Cartes employés',
   'dangote-import-employes': 'Import employés Dangote',
   'dangote-budget-recharge': 'Recharge budget Dangote',
   'dangote-agent-entree': 'Agent Dangote — Entrées',
