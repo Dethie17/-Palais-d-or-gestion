@@ -190,7 +190,7 @@ export interface MoisAvecEtatGroupe {
 }
 
 export function etatMoisMultiEnfants(
-  subsParEnfant: (Pick<Subscription, 'id' | 'startDate' | 'endDate' | 'status'>)[],
+  subsParEnfant: (Pick<Subscription, 'id' | 'startDate' | 'endDate' | 'status'>[])[],
   paidSubIds: ReadonlySet<string>,
   offered: { cle: MoisCle; label: string }[],
 ): MoisAvecEtatGroupe[] {

@@ -27,8 +27,8 @@ insert into public._repair_parents_2026_12_backup
 select
   id,
   client_username,
-  start_date as old_start_date,
-  end_date as old_end_date,
+  start_date::text as old_start_date,
+  end_date::text as old_end_date,
   meals_remaining as old_meals_remaining,
   '2026-11-01T00:00:00+00:00' as new_start_date,
   '2026-12-01T00:00:00+00:00' as new_end_date,
@@ -52,8 +52,8 @@ insert into public._repair_parents_2026_12_backup
 select
   id,
   client_username,
-  start_date as old_start_date,
-  end_date as old_end_date,
+  start_date::text as old_start_date,
+  end_date::text as old_end_date,
   meals_remaining as old_meals_remaining,
   '2026-12-01T00:00:00+00:00' as new_start_date,
   '2027-01-01T00:00:00+00:00' as new_end_date,
@@ -80,13 +80,19 @@ insert into public.oresto_payment_groups (
   payment_reference,
   subscription_ids,
   child_ids,
-  parent_username
+  parent_username,
+  entite_id
 )
 select
   'PAY-MVZ0QGW7',
   array['S-629DDDF3','S-EAEE47FB'],
   array['C-64057024','C-C2A55CFC'],
-  '777855568'
+  '777855568',
+  coalesce(
+    (select entite_id from public.oresto_payments where reference = 'PAY-MVZ0QGW7' limit 1),
+    (select entite_id from public.subscriptions where id = 'S-EAEE47FB' limit 1),
+    (select id from public.entites where slug = 'groupe-ism' limit 1)
+  )
 on conflict (payment_reference) do update
 set
   subscription_ids = excluded.subscription_ids,
