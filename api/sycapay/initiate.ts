@@ -235,6 +235,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       proxyConfigured: boolean;
     } | null = null;
     let displayMessage = message;
+    const waveUnavailable = String(response.errorCode) === '202' && codeService === 'SN_PM_WAVE';
+    if (waveUnavailable) {
+      displayMessage =
+        "Wave est momentanément indisponible chez l'opérateur (202). " +
+        'Votre réservation a été libérée : relancez le paiement avec Max it (Orange Money).';
+      console.warn('[sycapay/initiate] refus Wave 202', JSON.stringify({
+        transactionId: response.transaction?.tokenTX ?? null,
+        errorMessage: message,
+      }));
+    }
     if (String(response.errorCode) === '1117') {
       const outboundIp = await publicEgressIp();
       let balanceErrorCode: string | null = null;
@@ -264,6 +274,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       retryable: isRetryableCallError(response.errorCode),
       alreadyUsed,
       diagnostics,
+      fallbackService: waveUnavailable ? 'SN_PM_OM' : null,
     });
   }
 

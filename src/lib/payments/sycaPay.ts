@@ -43,6 +43,11 @@ export function returnUrl(path: '/ok' | '/echec', reference: string): string {
   return `${appBaseUrl()}/paiement/sycapay${path}?ref=${ref}`;
 }
 
+/** Refus Wave 202 : l'opérateur est en panne, le mois vient d'être libéré. */
+export function isWaveOperatorUnavailable(message: string): boolean {
+  return /\(202\)/.test(message);
+}
+
 interface ApiEnvelope {
   ok?: boolean;
   /** Message métier d'un refus : celui qu'on affiche tel quel. */

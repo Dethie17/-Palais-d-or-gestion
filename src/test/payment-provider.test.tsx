@@ -5,7 +5,7 @@ import { render, act, waitFor, screen, fireEvent } from '@testing-library/react'
 import { RestoProvider, useResto } from '@/context/RestoContext';
 import WavePaymentModal from '@/components/WavePaymentModal';
 import { initiateWavePayment, checkWaveCode, isMobileMethod } from '@/lib/wave';
-import { sycaPayProvider } from '@/lib/payments/sycaPay';
+import { sycaPayProvider, isWaveOperatorUnavailable } from '@/lib/payments/sycaPay';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -28,6 +28,15 @@ function stubProvider(over: Partial<PaymentProvider> = {}): PaymentProvider {
     ...over,
   };
 }
+
+describe('Refus Wave de l’opérateur', () => {
+  it('bascule sur Orange Money seulement pour un 202', () => {
+    expect(isWaveOperatorUnavailable("Wave est momentanément indisponible (202).")).toBe(true);
+    expect(isWaveOperatorUnavailable('Les données transmises sont incorrectes. (202)')).toBe(true);
+    expect(isWaveOperatorUnavailable('Le lien de paiement a expiré.')).toBe(false);
+    expect(isWaveOperatorUnavailable('Solde insuffisant (1103).')).toBe(false);
+  });
+});
 
 describe('Registre de paiement', () => {
   beforeEach(() => {

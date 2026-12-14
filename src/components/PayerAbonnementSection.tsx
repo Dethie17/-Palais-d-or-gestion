@@ -10,7 +10,11 @@ import { cycleOfClass, CYCLE_LABEL } from '@/lib/schoolCycles';
 import { ABO_OFFICIAL, officialAboForCycle, officialPrice, type AboId } from '@/lib/aboTariffs';
 import { formatCurrency } from '@/lib/utils';
 import { validatedSubscriptionIds } from '@/lib/validatedPayments';
+import { isWaveOperatorUnavailable } from '@/lib/payments/sycaPay';
 import { Smartphone, Check, AlertTriangle, X } from 'lucide-react';
+
+const DEFAULT_METHOD: 'wave' | 'mobile_money' =
+  (import.meta.env.VITE_SYCAPAY_DEFAULT_METHOD as string | undefined) === 'wave' ? 'wave' : 'mobile_money';
 
 const PayerAbonnementSection = ({ kids, start, onError }: {
   kids: Child[];
@@ -27,9 +31,10 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
   const [childIds, setChildIds] = useState<string[]>(kids[0]?.id ? [kids[0].id] : []);
   const [selected, setSelected] = useState<MoisCle[]>([]);
   const [phone, setPhone] = useState('');
-  const [method, setMethod] = useState<'wave' | 'mobile_money'>('wave');
+  const [method, setMethod] = useState<'wave' | 'mobile_money'>(DEFAULT_METHOD);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [waveNotice, setWaveNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
   const selectedChildren = useMemo(() => kids.filter((k) => childIds.includes(k.id)), [kids, childIds]);
@@ -124,6 +129,7 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
   const lancerPaiement = async () => {
     setError('');
     setNotice('');
+    setWaveNotice('');
     if (selectedChildren.length === 0) {
       setError('Choisissez au moins un enfant.');
       return;
@@ -146,8 +152,14 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
       await start(childIds, selected.length, debutDeMoisIso(tries[0]), method, phone);
     } catch (e) {
       const t = e instanceof Error ? e.message : 'Paiement impossible pour le moment.';
-      setError(t);
-      onError(t);
+      if (method === 'wave' && isWaveOperatorUnavailable(t)) {
+        setWaveNotice(t);
+        setMethod('mobile_money');
+        setError('');
+      } else {
+        setError(t);
+        onError(t);
+      }
     } finally {
       setBusy(false);
     }
@@ -298,6 +310,12 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
                 <button type="button" onClick={() => setMethod('mobile_money')} aria-pressed={method === 'mobile_money'} data-testid="abo-methode-maxit" className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold border-2 transition-all ${method === 'mobile_money' ? 'bg-slate-900 text-white border-slate-900 shadow-md' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}`}>Max it (Orange Money)</button>
               </div>
             </div>
+            {waveNotice && (
+              <div role="status" data-testid="abo-wave-indisponible" className="flex gap-2 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                <span>{waveNotice}</span>
+              </div>
+            )}
             <div>
               <label htmlFor="abo-tel" className="text-xs font-bold text-slate-600">Numéro mobile ({methodLabel})</label>
               <input id="abo-tel" data-testid="abo-tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 9))} placeholder="77 123 45 67" className="mt-1 w-full px-3 py-2.5 min-h-[44px] rounded-xl border-2 border-slate-200 text-sm outline-none focus:border-emerald-600" />
