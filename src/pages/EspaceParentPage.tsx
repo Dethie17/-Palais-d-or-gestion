@@ -10,7 +10,7 @@ import { cycleOfClass } from '@/lib/schoolCycles';
 import { officialAboForCycle } from '@/lib/aboTariffs';
 import { publishedDays } from '@/lib/menus';
 import { menuPhoto } from '@/data/cantineWeek';
-import { localDateKey, menuDateLabel } from '@/lib/menuDates';
+import { localDateKey, menuDateLabel, startOfWeekIso, weekDatesOf } from '@/lib/menuDates';
 import type {
   Child, Complaint, ComplaintCategory, ComplaintStatus, MealValidation,
   ORestoPayment, ORestoPaymentStatus, PageName, Subscription, WalletTx,
@@ -56,9 +56,6 @@ const COMPLAINT_STATUS_STYLE: Record<ComplaintStatus, string> = {
   resolved: 'bg-emerald-100 text-emerald-700 border border-emerald-200',
   rejected: 'bg-slate-100 text-slate-500 border border-slate-200',
 };
-
-const DAY_ORDER = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
-const DAY_INDEX = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 
 const shortDate = (iso: string) => {
   const d = new Date(iso);
@@ -158,7 +155,8 @@ const EspaceParentPage = ({ onNavigate }: { onNavigate?: (page: PageName) => voi
   /** Nom affiché du parent connecté (fiche identité sinon identifiant). */
   const myName = profile ? `${profile.firstName} ${profile.lastName}`.trim() : username;
 
-  const todayName = localDateKey(new Date(), 2026, 10);
+  const todayKey = localDateKey();
+  const weekDays = weekDatesOf(startOfWeekIso());
 
   // ---------- Paiement : Wave / Max it via SycaPay ----------
   // Toutes les sommes partent par openProviderPayment : SycaPay initie la
@@ -461,9 +459,11 @@ const EspaceParentPage = ({ onNavigate }: { onNavigate?: (page: PageName) => voi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myValidations, histChild]);
 
-  const sortedMenus = [...weeklyMenus].sort((a, b) => a.day.localeCompare(b.day));
+  const sortedMenus = weeklyMenus
+    .filter((m) => weekDays.includes(m.day))
+    .sort((a, b) => a.day.localeCompare(b.day));
   const publishedMenus = publishedDays(sortedMenus);
-  const menuDuJour = publishedMenus.find((m) => m.day === todayName)
+  const menuDuJour = publishedMenus.find((m) => m.day === todayKey)
     ?? publishedMenus[0];
 
   return (
@@ -532,13 +532,14 @@ const EspaceParentPage = ({ onNavigate }: { onNavigate?: (page: PageName) => voi
 
           {menuDuJour ? (
             <div className="mt-4 max-w-md">
-              <p className="font-bold text-slate-800 mb-2">Menu du jour — {menuDuJour.day}</p>
+              <p className="font-bold text-slate-800 mb-2">Menu du jour — {menuDateLabel(menuDuJour.day)}</p>
               <div className="bg-white rounded-2xl border-2 border-green-500 ring-2 ring-green-200 shadow-sm overflow-hidden">
                 <div className="relative h-36 overflow-hidden">
                   <img
                     src={menuPhoto(menuDuJour)}
-                    alt={`Menu du jour — ${menuDuJour.day}`}
+                    alt={`Menu du jour — ${menuDateLabel(menuDuJour.day)}`}
                     loading="lazy"
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                     onError={(event) => {
                       const img = event.currentTarget;

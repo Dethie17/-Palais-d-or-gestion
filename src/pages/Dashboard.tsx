@@ -26,6 +26,8 @@ import { useProducts } from '@/context/ProductContext';
 import { useResto } from '@/context/RestoContext';
 import { useAuth } from '@/context/AuthContext';
 import { canAccess } from '@/lib/permissions';
+import { localDateKey, menuDateLabel } from '@/lib/menuDates';
+import { hasMenuContent } from '@/lib/menus';
 import { accountablePayments, useValidatedFinance } from '@/lib/validatedFinance';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -170,8 +172,8 @@ const statCards = getStatCards(orders, period).map((card, index) =>
     return v.status !== 'accepted' && d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
   });
   const activeSubs = subscriptions.filter((s) => s.status === 'active');
-  const JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-  const menuDuJour = weeklyMenus.find((m) => m.day === JOURS[new Date().getDay()]);
+  const currentMenu = weeklyMenus.find((m) => m.day === localDateKey());
+  const menuDuJour = currentMenu && hasMenuContent(currentMenu) ? currentMenu : undefined;
   const nomDeLEleve = (childId?: string) => {
     const c = kids.find((x) => x.id === childId);
     return c ? `${c.firstName} ${c.lastName}` : 'Élève';
@@ -477,7 +479,7 @@ const statCards = getStatCards(orders, period).map((card, index) =>
                 <CalendarDays className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
                 <p className="text-sm text-emerald-100">
                   {menuDuJour ? (
-                    <span>Menu publié pour aujourd’hui : <strong>Menu du {menuDuJour.day}</strong>{(menuDuJour.items ?? []).length > 0 ? ` — ${(menuDuJour.items ?? []).map((i) => i.name).join(', ')}` : ''}{menuDuJour.dessert ? ` — Dessert : ${menuDuJour.dessert}` : ''}</span>
+                    <span>Menu publié pour aujourd’hui : <strong>{menuDateLabel(menuDuJour.day)}</strong>{(menuDuJour.items ?? []).length > 0 ? ` — ${(menuDuJour.items ?? []).map((i) => i.name).join(', ')}` : ''}{menuDuJour.description ? ` — ${menuDuJour.description}` : ''}{menuDuJour.dessert ? ` — Dessert : ${menuDuJour.dessert}` : ''}</span>
                   ) : (
                     <span>Aucun menu publié pour aujourd’hui — la validation fonctionne par abonnement / solde carte.</span>
                   )}

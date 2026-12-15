@@ -1,5 +1,6 @@
-import { WEEK_DAYS, type WeeklyMenuItem } from '@/types/menu';
+import type { WeeklyMenuItem } from '@/types/menu';
 import { normalizeImageUrl } from '@/lib/imageUrl';
+import { weekDates } from '@/lib/menuDates';
 
 /** Nombre max de plats par menu du jour (cantine : entrée + plat + dessert + boisson…). */
 export const MAX_ITEMS_PER_DAY = 8;
@@ -36,17 +37,6 @@ export function foldDayPriceIntoItems(items: WeeklyMenuItem[], price: number): W
   return [{ ...items[0], price: Math.max(0, target - rest) }, ...items.slice(1)];
 }
 
-/**
- * Semaine publiable : les 5 jours (Lun → Ven) ont au moins un plat.
- * Tant que ce n'est pas le cas, la section Menus reste vide (état pro).
- */
-export function isWeekComplete(menus: { day: string; items: WeeklyMenuItem[] | null | undefined }[]): boolean {
-  return WEEK_DAYS.every((d) => {
-    const m = menus.find((x) => x.day === d);
-    return !!m && Array.isArray(m.items) && m.items.length > 0;
-  });
-}
-
 /** Contenu minimal d'un menu : un plat, une description, un dessert ou une image. */
 export type MenuContent = {
   day: string;
@@ -72,11 +62,20 @@ export function publishedDays<T extends MenuContent>(menus: T[]): T[] {
 }
 
 /**
- * Publication autorisée dès qu'au moins un jour est composé : une semaine
- * partielle (4 jours, jour férié, vendredi sans cantine…) reste publiable.
+ * Semaine complète : chacun des 5 jours attendus (lundi → vendredi de la
+ * semaine choisie) porte un contenu. Aucune publication partielle possible.
  */
-export function isWeekPublishable(menus: MenuContent[]): boolean {
-  return publishedDays(menus).length > 0;
+export function isWeekComplete(menus: MenuContent[], expectedDays: string[] = weekDates()): boolean {
+  if (expectedDays.length === 0) return false;
+  return expectedDays.every((day) => {
+    const menu = menus.find((item) => item.day === day);
+    return !!menu && hasMenuContent(menu);
+  });
+}
+
+/** Publication autorisée uniquement quand les 5 jours de la semaine sont remplis. */
+export function isWeekPublishable(menus: MenuContent[], expectedDays: string[] = weekDates()): boolean {
+  return isWeekComplete(menus, expectedDays);
 }
 
 /** Normalise un plat saisi par le DG : nom requis, prix entier ≥ 0, sinon null. */

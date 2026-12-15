@@ -67,49 +67,53 @@ describe('composition des menus du jour (DG)', () => {
     expect(decodeMenuDescription(null)).toEqual({ description: '', dessert: '', image: '' });
   });
 
-  it('semaine complète = 5 jours avec au moins un plat', () => {
-    const full = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'].map((day) => ({
+  const WEEK = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'];
+
+  it('semaine complète = les 5 dates ISO attendues avec un contenu', () => {
+    const full = WEEK.map((day) => ({
       day,
       items: [{ name: 'Plat', price: 1000 }],
     }));
-    expect(isWeekComplete(full)).toBe(true);
-    expect(isWeekComplete(full.slice(0, 4))).toBe(false);
-    expect(isWeekComplete(full.map((m) => (m.day === 'Mardi' ? { ...m, items: [] } : m)))).toBe(false);
-    expect(isWeekComplete([])).toBe(false);
+    expect(isWeekComplete(full, WEEK)).toBe(true);
+    expect(isWeekComplete(full.slice(0, 4), WEEK)).toBe(false);
+    expect(isWeekComplete(full.map((m) => (m.day === WEEK[1] ? { ...m, items: [] } : m)), WEEK)).toBe(false);
+    expect(isWeekComplete([], WEEK)).toBe(false);
   });
 
-  it('semaine publiable même partielle : 4 jours suffisent', () => {
-    const four = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi'].map((day) => ({
+  it('publication impossible tant que les 5 jours ne sont pas remplis', () => {
+    const four = WEEK.slice(0, 4).map((day) => ({
       day,
       items: [{ name: 'Plat', price: 1000 }],
     }));
-    expect(isWeekPublishable(four)).toBe(true);
-    expect(isWeekPublishable(four.slice(0, 1))).toBe(true);
-    expect(isWeekPublishable([])).toBe(false);
-    expect(isWeekPublishable([{ day: 'Lundi', items: [] }])).toBe(false);
+    expect(isWeekPublishable(four, WEEK)).toBe(false);
+    expect(isWeekPublishable(four.slice(0, 1), WEEK)).toBe(false);
+    expect(isWeekPublishable([], WEEK)).toBe(false);
+    expect(isWeekPublishable([{ day: WEEK[0], items: [] }], WEEK)).toBe(false);
+    expect(isWeekPublishable([...four, { day: WEEK[4], items: [{ name: 'Plat', price: 1000 }] }], WEEK)).toBe(true);
   });
 
-  it('description ou dessert suffisent pour publier 4 à 5 jours', () => {
-    const four = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi'].map((day, i) => ({
+  it('description ou dessert remplissent un jour ; les 5 restent obligatoires', () => {
+    const four = WEEK.slice(0, 4).map((day, i) => ({
       day,
       items: [],
       description: i % 2 === 0 ? 'Tacos + Jus' : '',
       dessert: i % 2 === 0 ? '' : 'Fruit de saison',
     }));
-    expect(isWeekPublishable(four)).toBe(true);
-    expect(publishedDays(four).map((m) => m.day)).toEqual(['Lundi', 'Mardi', 'Mercredi', 'Jeudi']);
-    expect(isWeekPublishable([{ day: 'Lundi', items: [], description: '  ', dessert: '' }])).toBe(false);
+    expect(isWeekPublishable(four, WEEK)).toBe(false);
+    expect(publishedDays(four).map((m) => m.day)).toEqual(WEEK.slice(0, 4));
+    expect(isWeekPublishable([...four, { day: WEEK[4], items: [], dessert: 'Fruit de saison' }], WEEK)).toBe(true);
+    expect(isWeekPublishable([{ day: WEEK[0], items: [], description: '  ', dessert: '' }], WEEK)).toBe(false);
   });
 
-  it('une image seule suffit à publier un jour du menu', () => {
+  it('une image seule compte comme contenu, mais ne publie pas une semaine incomplète', () => {
     const menus = [
-      { day: 'Lundi', items: [], description: '', dessert: '', image: 'https://example.com/lundi.jpg' },
-      { day: 'Mardi', items: [], description: '', dessert: '', image: '   ' },
+      { day: WEEK[0], items: [], description: '', dessert: '', image: 'https://example.com/lundi.jpg' },
+      { day: WEEK[1], items: [], description: '', dessert: '', image: '   ' },
     ];
     expect(hasMenuContent(menus[0])).toBe(true);
     expect(hasMenuContent(menus[1])).toBe(false);
-    expect(isWeekPublishable(menus)).toBe(true);
-    expect(publishedDays(menus).map((m) => m.day)).toEqual(['Lundi']);
+    expect(isWeekPublishable(menus, WEEK)).toBe(false);
+    expect(publishedDays(menus).map((m) => m.day)).toEqual([WEEK[0]]);
   });
 
   it('jours publiés = ceux avec un plat, une description, un dessert ou une image', () => {

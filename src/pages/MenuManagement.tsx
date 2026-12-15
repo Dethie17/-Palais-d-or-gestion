@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { Product, ProductExtra } from '@/types/menu';
 import { categories } from '@/data/mockData';
 import { formatCurrency } from '@/lib/utils';
-import { publishedDays, isWeekPublishable } from '@/lib/menus';
-import { Plus, Edit2, Trash2, X, Check, CalendarDays, Eye } from 'lucide-react';
+import { isWeekPublishable, publishedDays } from '@/lib/menus';
+import { Plus, Edit2, Trash2, X, Check, CalendarDays, Eye, ChevronLeft, ChevronRight } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useProducts } from '@/context/ProductContext';
 import { useAuth } from '@/context/AuthContext';
 import { useResto } from '@/context/RestoContext';
-import { menuDateLabel, menuMonthDays } from '@/lib/menuDates';
+import { menuDateLabel, shiftWeek, startOfWeekIso, weekDatesOf, weekRangeLabel } from '@/lib/menuDates';
 import { menuPhoto } from '@/data/cantineWeek';
 import { normalizeImageUrl } from '@/lib/imageUrl';
 import { toast } from 'sonner';
@@ -57,45 +57,62 @@ const MenuManagement = () => {
     setShowModal(true);
   };
   type DayDraft = { name: string; description: string; dessert: string; image: string };
-  const monthDays = menuMonthDays(2026, 10, 2);
-  const [monthDraft, setMonthDraft] = useState<Record<string, DayDraft> | null>(null);
-  const [monthSaved, setMonthSaved] = useState(false);
+  const [weekStart, setWeekStart] = useState(startOfWeekIso);
+  const weekDays = weekDatesOf(weekStart);
+  const [weekDraft, setWeekDraft] = useState<Record<string, DayDraft> | null>(null);
+  const [weekSaved, setWeekSaved] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const baseMonth = (): Record<string, DayDraft> => {
+  const baseWeek = (): Record<string, DayDraft> => {
     const byDay = Object.fromEntries(weeklyMenus.map((m) => [m.day, { name: m.name, description: m.description, dessert: m.dessert ?? '', image: m.image ?? '' }]));
-    return Object.fromEntries(monthDays.map((day) => [day, byDay[day] ?? { name: '', description: '', dessert: '', image: '' }]));
+    return Object.fromEntries(weekDays.map((day) => [day, byDay[day] ?? { name: '', description: '', dessert: '', image: '' }]));
   };
-  const monthForm: Record<string, DayDraft> = monthDraft ?? baseMonth();
+  const weekForm: Record<string, DayDraft> = weekDraft ?? baseWeek();
   const setDay = (day: string, patch: Partial<DayDraft>) => {
-    const cur = monthDraft ?? baseMonth();
-    setMonthDraft({ ...cur, [day]: { ...cur[day], ...patch } });
+    const cur = weekDraft ?? baseWeek();
+    setWeekDraft({ ...cur, [day]: { ...cur[day], ...patch } });
   };
-  const monthRows = monthDays.map((day) => ({
-    day,
-    items: [],
-    description: monthForm[day]?.description ?? '',
-    dessert: monthForm[day]?.dessert ?? '',
-    image: monthForm[day]?.image ?? '',
-  }));
-  const composedCount = publishedDays(monthRows).length;
-  const canPublish = isWeekPublishable(monthRows);
-  const saveMonthMenus = async () => {
+  const weekRows = weekDays.map((day) => {
+    const existing = weeklyMenus.find((m) => m.day === day);
+    return {
+      day,
+      items: existing?.items ?? [],
+      description: weekForm[day]?.description ?? '',
+      dessert: weekForm[day]?.dessert ?? '',
+      image: weekForm[day]?.image ?? '',
+    };
+  });
+  const composedCount = publishedDays(weekRows).length;
+  const canPublish = isWeekPublishable(weekRows, weekDays);
+  const changeWeek = (weeks: number) => {
+    setWeekStart((current) => shiftWeek(current, weeks));
+    setWeekDraft(null);
+    setWeekSaved(false);
+  };
+  const saveWeekMenus = async () => {
     if (!canPublish || publishing) return;
     setPublishing(true);
     try {
-      const results = await Promise.all(monthDays.map((day) => {
-        const row = monthForm[day];
+      const results = await Promise.all(weekDays.map((day) => {
+        const row = weekForm[day];
         if (!row) return Promise.resolve(true);
         const existing = weeklyMenus.find((m) => m.day === day);
-        return updateWeeklyMenu(day, '', row.description.trim(), [], existing?.price ?? 0, row.dessert.trim(), row.image.trim());
+        return updateWeeklyMenu(
+          day,
+          existing?.name ?? '',
+          row.description.trim(),
+          existing?.items ?? [],
+          existing?.price ?? 0,
+          row.dessert.trim(),
+          row.image.trim(),
+        );
       }));
-      setMonthDraft(null);
+      setWeekDraft(null);
       if (results.every(Boolean)) {
-        setMonthSaved(true);
-        toast.success('Menus publiés : visibles par les parents et à l’Espace Repas.');
-        window.setTimeout(() => setMonthSaved(false), 2500);
+        setWeekSaved(true);
+        toast.success('Semaine publiée : visible par les parents et à l’Espace Repas.');
+        window.setTimeout(() => setWeekSaved(false), 2500);
       } else {
-        toast.error('Publication locale OK, mais la base distante a refusé. Exécutez supabase-menus-mensuel.sql dans Supabase, puis republiez.');
+        toast.error('Publication locale OK, mais la base distante a refusé. Exécutez supabase-menus-hebdo.sql dans Supabase, puis republiez.');
       }
     } finally {
       setPublishing(false);
@@ -120,12 +137,45 @@ const MenuManagement = () => {
         )}
       </div>
 
-      {/* Menu mensuel : composition Superviseur */}
+      {/* Menu de la semaine : composition Superviseur */}
       <div className="bg-white rounded-2xl border p-5">
         <p className="font-bold text-slate-800 flex items-center gap-2">
-          <CalendarDays className="w-5 h-5 text-slate-500" /> Menu mensuel — novembre 2026
+          <CalendarDays className="w-5 h-5 text-slate-500" /> Menu de la semaine
         </p>
-        <p className="text-xs text-slate-500 mt-1">Renseignez le repas, le dessert et, si vous le souhaitez, une image pour chaque jour du 2 au 30 novembre. Chaque menu affiche une image illustrée; une URL personnalisée remplace l’image automatique.</p>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-bold text-slate-700" data-testid="menu-week-label">{weekRangeLabel(weekStart)}</p>
+            <p className="text-xs text-slate-500 mt-1">
+              Renseignez le repas, le dessert et, si vous le souhaitez, une image pour chacun des 5 jours (lundi → vendredi).
+              La semaine est publiée seulement quand les 5 jours sont composés.
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 self-start">
+            <button
+              type="button"
+              onClick={() => changeWeek(-1)}
+              aria-label="Semaine précédente"
+              className="p-2 rounded-xl border-2 border-slate-200 text-slate-600 hover:bg-slate-50"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => { setWeekStart(startOfWeekIso()); setWeekDraft(null); setWeekSaved(false); }}
+              className="px-3 py-2 rounded-xl border-2 border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              Cette semaine
+            </button>
+            <button
+              type="button"
+              onClick={() => changeWeek(1)}
+              aria-label="Semaine suivante"
+              className="p-2 rounded-xl border-2 border-slate-200 text-slate-600 hover:bg-slate-50"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
         {isDG && (
           <p className="mt-2 text-xs font-bold text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-1.5">
             <Eye className="w-4 h-4 flex-shrink-0" /> Suivi Direction : composition modifiable uniquement par le Superviseur.
@@ -133,8 +183,8 @@ const MenuManagement = () => {
         )}
         <fieldset disabled={isDG} className="contents">
         <div className="mt-3 grid lg:grid-cols-2 gap-3">
-          {monthDays.map((day) => {
-            const row = monthForm[day] ?? { name: '', description: '', dessert: '', image: '' };
+          {weekDays.map((day) => {
+            const row = weekForm[day] ?? { name: '', description: '', dessert: '', image: '' };
             return (
               <div key={day} className="rounded-2xl border-2 border-slate-100 p-4 hover:border-slate-200 transition-colors">
                 <span className="text-[11px] font-black px-2.5 py-1.5 rounded-xl bg-gradient-to-br from-slate-500 to-red-600 text-white whitespace-nowrap inline-block">
@@ -168,6 +218,7 @@ const MenuManagement = () => {
                     alt="Illustration du menu"
                     className="w-[72px] h-[72px] rounded-xl object-cover border border-slate-200"
                     loading="lazy"
+                    referrerPolicy="no-referrer"
                     onError={(event) => {
                       const img = event.currentTarget;
                       img.onerror = null;
@@ -180,7 +231,7 @@ const MenuManagement = () => {
                       id={`image-${day}`}
                       value={row.image}
                       onChange={(e) => setDay(day, { image: e.target.value })}
-                      placeholder="URL de l’image (optionnel)"
+                      placeholder="Lien direct https://… (Google Drive/Dropbox acceptés)"
                       maxLength={500}
                       className="mt-1 w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-sm outline-none focus:border-slate-500"
                     />
@@ -192,17 +243,22 @@ const MenuManagement = () => {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
-            onClick={() => void saveMonthMenus()}
+            type="button"
+            data-testid="menu-publish"
+            onClick={() => void saveWeekMenus()}
             disabled={!canPublish || publishing}
-            title={canPublish ? 'Publier le mois (Accès Abonné + Espace Repas)' : 'Renseignez au moins un jour pour publier'}
+            title={canPublish ? 'Publier la semaine (Accès Abonné + Espace Repas)' : 'Complétez les 5 jours pour publier'}
             className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-700 disabled:bg-slate-200 disabled:text-slate-400"
           >
-            {publishing ? 'Publication…' : 'Publier les menus (parents + Espace Repas)'}
+            {publishing ? 'Publication…' : 'Publier la semaine (parents + Espace Repas)'}
           </button>
-          <span className={`text-xs font-bold px-3 py-1.5 rounded-full ${canPublish ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
-            {composedCount}/29 jours composés{canPublish ? ' — publication possible' : ' — renseignez au moins un jour'}
+          <span
+            data-testid="menu-week-count"
+            className={`text-xs font-bold px-3 py-1.5 rounded-full ${canPublish ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}
+          >
+            {composedCount}/5 jours composés{canPublish ? ' — publication possible' : ` — ${5 - composedCount} jour(s) à compléter`}
           </span>
-          {monthSaved && <span className="text-xs font-bold text-green-700">Menu mensuel publié ✓ (visibles parents + Espace Repas)</span>}
+          {weekSaved && <span className="text-xs font-bold text-green-700">Semaine publiée ✓ (visible parents + Espace Repas)</span>}
         </div>
         </fieldset>
       </div>

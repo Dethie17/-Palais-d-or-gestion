@@ -7,6 +7,7 @@ import { pickBackCameraId, isSecureScanContext, friendlyScanError, scanErrorName
 import { formatCurrency } from '@/lib/utils';
 import { ABO_OFFICIAL } from '@/lib/aboTariffs';
 import { publishedDays } from '@/lib/menus';
+import { localDateKey, menuDateLabel } from '@/lib/menuDates';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
 function sameDay(a: Date, b: Date) {
@@ -206,11 +207,11 @@ const ValidationPage = () => {
   // Plat du jour : publié par le Personnel (menus cantine). Sert de référence
   // affichée sur chaque ligne — sans menu publié, on sert par abonnement/solde.
   const publishedMenus = publishedDays(weeklyMenus);
-  const menuOfDate = (d: Date) => publishedMenus.find((m) => m.day === DAY_NAMES[d.getDay()]);
+  const menuOfDate = (d: Date) => publishedMenus.find((m) => m.day === localDateKey(d));
   const dishOfDate = (d: Date) => {
     const m = menuOfDate(d);
     if (!m) return null;
-    return m.name || `Menu du ${m.day}`;
+    return m.name || menuDateLabel(m.day);
   };
   const todayMenu = menuOfDate(new Date());
   const todayDish = dishOfDate(new Date());

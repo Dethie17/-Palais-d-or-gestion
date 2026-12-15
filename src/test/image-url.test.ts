@@ -26,14 +26,25 @@ describe('normalizeImageUrl', () => {
       .toBe('https://raw.githubusercontent.com/user/repo/main/images/repas.jpg');
   });
 
+  it('accepte un domaine sans protocole et un lien Drive sans protocole', () => {
+    expect(normalizeImageUrl('images.example.com/repas.jpg')).toBe('https://images.example.com/repas.jpg');
+    expect(normalizeImageUrl('drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view'))
+      .toBe('https://drive.google.com/thumbnail?id=1AbCdEfGhIjKlMnOp&sz=w1600');
+    expect(normalizeImageUrl('https://drive.google.com/uc?export=view&id=1AbCdEfGhIjKlMnOp'))
+      .toBe('https://drive.google.com/thumbnail?id=1AbCdEfGhIjKlMnOp&sz=w1600');
+  });
+
   it('garde les chemins locaux et nettoie les espaces', () => {
     expect(normalizeImageUrl('  /images/repas.jpg  ')).toBe('/images/repas.jpg');
+    expect(normalizeImageUrl('  ./images/repas.jpg  ')).toBe('./images/repas.jpg');
+    expect(normalizeImageUrl('<https://example.com/repas.jpg>')).toBe('https://example.com/repas.jpg');
     expect(normalizeImageUrl('')).toBe('');
     expect(normalizeImageUrl(null)).toBe('');
   });
 
   it('reconnaît une URL d’image exploitable', () => {
     expect(isImageUrl('https://example.com/repas.jpg')).toBe(true);
+    expect(isImageUrl('example.com/repas.jpg')).toBe(true);
     expect(isImageUrl('/images/repas.jpg')).toBe(true);
     expect(isImageUrl('data:image/png;base64,AAAA')).toBe(true);
     expect(isImageUrl('')).toBe(false);

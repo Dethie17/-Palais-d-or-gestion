@@ -4,16 +4,18 @@ import { AuthProvider } from '@/context/AuthContext';
 import { RestoProvider, useResto } from '@/context/RestoContext';
 import { ProductProvider } from '@/context/ProductContext';
 import EspaceParentPage from '@/pages/EspaceParentPage';
+import { localDateKey, menuDateLabel, weekDates } from '@/lib/menuDates';
 
 const WEEK_KEY = 'o-resto-weeklymenus-v3';
+const WEEK = weekDates();
 
 function seedPublishedWeek() {
   localStorage.setItem(WEEK_KEY, JSON.stringify([
-    { day: '2026-11-02', name: 'Menu Lundi', description: '', items: [{ name: 'Riz', price: 800 }, { name: 'Jus', price: 500 }] },
-    { day: '2026-11-03', name: 'Menu Mardi', description: '', items: [{ name: 'Pâtes', price: 900 }] },
-    { day: '2026-11-04', name: '', description: '', items: [] },
-    { day: '2026-11-05', name: '', description: '', items: [] },
-    { day: '2026-11-06', name: '', description: '', items: [] },
+    { day: WEEK[0], name: 'Menu Lundi', description: '', items: [{ name: 'Riz', price: 800 }, { name: 'Jus', price: 500 }] },
+    { day: WEEK[1], name: 'Menu Mardi', description: '', items: [{ name: 'Pâtes', price: 900 }] },
+    { day: WEEK[2], name: '', description: '', items: [] },
+    { day: WEEK[3], name: '', description: '', items: [] },
+    { day: WEEK[4], name: '', description: '', items: [] },
   ]));
 }
 
@@ -79,34 +81,25 @@ describe('EspaceParentPage render (repro crash childId)', () => {
     expect(screen.getByText(/Historique des dépenses/)).toBeTruthy();
   });
 
-  it('menu du jour de la semaine de référence affiché par défaut (consultation seule)', async () => {
+  it('menu du jour de la semaine courante affiché par défaut (consultation seule)', async () => {
     seedChild();
     seedPublishedWeek();
     renderPage();
-    // La nouvelle UX ne montre que le menu du jour (jour courant, sinon
-    // le premier jour publié de la semaine de référence).
+    // La nouvelle UX ne montre que le menu du jour (jour courant s'il est
+    // composé, sinon le premier jour publié de la semaine en cours).
     await screen.findByText(/Menu du jour — /);
-    expect(screen.getByText(/Menu du jour — 2026-11-02/)).toBeTruthy();
+    const todayKey = localDateKey();
+    const expectedDay = todayKey === WEEK[0] || todayKey === WEEK[1] ? todayKey : WEEK[0];
+    expect(screen.getByText(new RegExp(`Menu du jour — ${menuDateLabel(expectedDay)}`))).toBeTruthy();
     expect(screen.queryByText(/Menu (Élève|Gourmand|Petit Budget|Goûter|Burger)/)).toBeNull();
   });
 
   it('semaine explicitement vidée par le Personnel (bel état vide)', async () => {
-    localStorage.setItem(WEEK_KEY, JSON.stringify([
-      { day: '2026-11-02', name: '', description: '', items: [] },
-      { day: '2026-11-03', name: '', description: '', items: [] },
-      { day: '2026-11-04', name: '', description: '', items: [] },
-      { day: '2026-11-05', name: '', description: '', items: [] },
-      { day: '2026-11-06', name: '', description: '', items: [] },
-    ]));
+    const emptyWeek = WEEK.map((day) => ({ day, name: '', description: '', items: [] }));
+    localStorage.setItem(WEEK_KEY, JSON.stringify(emptyWeek));
     seedChild();
     // Le seed enfant ne touche pas aux menus : la semaine vidée survit.
-    localStorage.setItem(WEEK_KEY, JSON.stringify([
-      { day: '2026-11-02', name: '', description: '', items: [] },
-      { day: '2026-11-03', name: '', description: '', items: [] },
-      { day: '2026-11-04', name: '', description: '', items: [] },
-      { day: '2026-11-05', name: '', description: '', items: [] },
-      { day: '2026-11-06', name: '', description: '', items: [] },
-    ]));
+    localStorage.setItem(WEEK_KEY, JSON.stringify(emptyWeek));
     renderPage();
     await screen.findByText(/Menus en préparation/);
     expect(screen.getByText(/semaine n’est pas publiée/)).toBeTruthy();

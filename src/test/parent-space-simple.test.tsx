@@ -5,6 +5,7 @@ import { RestoProvider, useResto } from '@/context/RestoContext';
 import { ProductProvider } from '@/context/ProductContext';
 import EspaceParentPage from '@/pages/EspaceParentPage';
 import ComplaintsPage from '@/pages/ComplaintsPage';
+import { weekDates } from '@/lib/menuDates';
 
 /**
  * ESPACE ABONNÉ — le parcours continu du parent.
@@ -23,12 +24,13 @@ const WEEK_KEY = 'o-resto-weeklymenus-v3';
 const PARENT_PHONE = '771234567';
 
 function seedPublishedWeek() {
+  const week = weekDates();
   localStorage.setItem(WEEK_KEY, JSON.stringify([
-    { day: '2026-11-02', name: 'Menu Lundi', description: '', items: [{ name: 'Riz', price: 800 }, { name: 'Jus', price: 500 }] },
-    { day: '2026-11-03', name: 'Menu Mardi', description: '', items: [{ name: 'Pâtes', price: 900 }] },
-    { day: '2026-11-04', name: '', description: '', items: [] },
-    { day: '2026-11-05', name: '', description: '', items: [] },
-    { day: '2026-11-06', name: '', description: '', items: [] },
+    { day: week[0], name: 'Menu Lundi', description: '', items: [{ name: 'Riz', price: 800 }, { name: 'Jus', price: 500 }] },
+    { day: week[1], name: 'Menu Mardi', description: '', items: [{ name: 'Pâtes', price: 900 }] },
+    { day: week[2], name: '', description: '', items: [] },
+    { day: week[3], name: '', description: '', items: [] },
+    { day: week[4], name: '', description: '', items: [] },
   ]));
 }
 

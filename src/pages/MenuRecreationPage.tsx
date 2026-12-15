@@ -6,16 +6,14 @@ import { QRCodeSVG } from 'qrcode.react';
 import { WAVE_BUSINESS_URL, WAVE_BUSINESS_NAME } from '@/lib/wave';
 import TicketCard from '@/components/TicketCard';
 import { menuPhoto } from '@/data/cantineWeek';
-import { menuTicketTotal } from '@/lib/menus';
-import { localDateKey, menuDateLabel, menuMonthDays } from '@/lib/menuDates';
+import { menuTicketTotal, publishedDays } from '@/lib/menus';
+import { localDateKey, menuDateLabel, startOfWeekIso, weekDatesOf } from '@/lib/menuDates';
 
 import {
   CalendarDays, Smartphone, QrCode, CheckCircle,
   XCircle, ArrowLeft, CreditCard, Copy, AlertCircle, ExternalLink,
   Loader2, RefreshCw
 } from 'lucide-react';
-
-const DAY_INDEX = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 
 type POSStep = 'select' | 'payment' | 'qrcode';
 
@@ -33,12 +31,12 @@ const MenuRecreationPage = ({ onNavigate }: MenuRecreationPageProps) => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const monthDays = menuMonthDays(2026, 10, 2);
-  const todayName = localDateKey(new Date(), 2026, 10);
-  const publishedMonthlyMenus = weeklyMenus.filter((m) => monthDays.includes(m.day) && (!!m.description?.trim() || !!m.dessert?.trim() || (m.items ?? []).length > 0));
-  const todayMenu = publishedMonthlyMenus.find((m) => m.day === todayName);
+  const weekDays = weekDatesOf(startOfWeekIso());
+  const todayKey = localDateKey();
+  const publishedWeeklyMenus = publishedDays(weeklyMenus).filter((m) => weekDays.includes(m.day));
+  const todayMenu = publishedWeeklyMenus.find((m) => m.day === todayKey);
 
-  const otherMenus = publishedMonthlyMenus.filter((m) => m.day !== todayName);
+  const otherMenus = publishedWeeklyMenus.filter((m) => m.day !== todayKey);
 
   const handleSelectMenu = (menu: WeeklyMenu) => {
     setSelectedMenu(menu);
@@ -354,7 +352,7 @@ const MenuRecreationPage = ({ onNavigate }: MenuRecreationPageProps) => {
             </div>
 
             <div className="bg-slate-50 rounded-xl p-4 space-y-2 text-sm">
-              <p className="font-semibold text-slate-800">{selectedMenu?.name || `Menu du ${selectedMenu?.day}`}</p>
+              <p className="font-semibold text-slate-800">{selectedMenu?.name || (selectedMenu ? menuDateLabel(selectedMenu.day) : '')}</p>
               <p className="text-slate-600">{formatMenuItems(selectedMenu?.items ?? [])}</p>
               <p className="font-bold text-slate-600">{formatCurrency(selectedMenu?.price ?? 0)}</p>
               <p className="text-xs text-slate-500">Réf: {ticketReference}</p>

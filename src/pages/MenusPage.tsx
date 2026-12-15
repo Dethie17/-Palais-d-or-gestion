@@ -2,6 +2,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useResto } from '@/context/RestoContext';
 import { PageName } from '@/types/menu';
 import { menuTicketTotal, publishedDays } from '@/lib/menus';
+import { localDateKey, menuDateLabel, startOfWeekIso, weekDatesOf, weekRangeLabel } from '@/lib/menuDates';
+import { menuPhoto } from '@/data/cantineWeek';
 import TicketCard from '@/components/TicketCard';
 import { CalendarDays, Ticket, Eye } from 'lucide-react';
 
@@ -9,29 +11,28 @@ interface MenusPageProps {
   onNavigate: (page: PageName) => void;
 }
 
-const DAY_INDEX = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-
 const MenusPage = ({ onNavigate }: MenusPageProps) => {
   const { user } = useAuth();
   const { weeklyMenus } = useResto();
   const today = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const todayName = DAY_INDEX[new Date().getDay()];
+  const todayKey = localDateKey();
+  const weekDays = weekDatesOf(startOfWeekIso());
 
   // Rôles : seul le client achète en ligne (Wave / espèces au comptoir).
   // Personnel / caissier / DG = lecture seule (la vente comptant se fait à la Caisse POS du Caissier).
   const canBuy = user?.role === 'client';
   const isStaffReadOnly = user?.role !== 'client';
 
-  // Seuls les jours composés par le DG (plat, description ou dessert) sont affichés.
+  // Seuls les jours composés de la semaine courante sont affichés.
   // Semaine vide tant que rien n'est publié → bel état vide, aucune fausse liste.
-  const published = publishedDays(weeklyMenus);
-  const menuDuJour = published.find((m) => m.day === todayName);
+  const published = publishedDays(weeklyMenus).filter((m) => weekDays.includes(m.day));
+  const menuDuJour = published.find((m) => m.day === todayKey);
 
   return (
     <div className="p-4 md:p-8 max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-800">Menu de la semaine</h1>
-        <p className="text-slate-500">Du lundi au vendredi · service du midi · {today}</p>
+        <p className="text-slate-500">{weekRangeLabel(startOfWeekIso())} · service du midi · {today}</p>
         {isStaffReadOnly && (
           <p className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-full">
             <Eye className="w-3 h-3" /> Mode lecture : vous annoncez les plats, la vente se fait à la Caisse POS.
@@ -58,10 +59,12 @@ const MenusPage = ({ onNavigate }: MenusPageProps) => {
         <>
           {menuDuJour ? (
             <div>
-              <p className="font-bold text-slate-800 mb-2 flex items-center gap-2"><CalendarDays className="w-5 h-5 text-green-700" /> Servi aujourd’hui — {menuDuJour.day}</p>
+              <p className="font-bold text-slate-800 mb-2 flex items-center gap-2"><CalendarDays className="w-5 h-5 text-green-700" /> Servi aujourd’hui — {menuDateLabel(menuDuJour.day)}</p>
               <div className="max-w-md">
                 <TicketCard
-                  day={menuDuJour.day}
+                  day={menuDateLabel(menuDuJour.day)}
+                  name={menuDuJour.name}
+                  image={menuPhoto(menuDuJour)}
                   description={menuDuJour.description}
                   items={menuDuJour.items}
                   dessert={menuDuJour.dessert}
@@ -89,7 +92,9 @@ const MenusPage = ({ onNavigate }: MenusPageProps) => {
               {published.map((m) => (
                 <TicketCard
                   key={m.day}
-                  day={m.day}
+                  day={menuDateLabel(m.day)}
+                  name={m.name}
+                  image={menuPhoto(m)}
                   description={m.description}
                   items={m.items}
                   dessert={m.dessert}

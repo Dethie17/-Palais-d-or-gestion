@@ -54,8 +54,8 @@ import { dedupeChildren, childNaturalKey } from '@/lib/childIdentity';
 import { inferCycleFromClass, normalizeCycle, canonicalClassName } from '@/lib/schoolCycles';
 import { decodeMenuDescription, encodeMenuDescription, foldDayPriceIntoItems, publishedDays } from '@/lib/menus';
 import { normalizeImageUrl } from '@/lib/imageUrl';
-import { referenceMonth, referenceWeek } from '@/data/cantineWeek';
-import { menuMonthDays } from '@/lib/menuDates';
+import { emptyWeek } from '@/data/cantineWeek';
+import { isIsoDateKey } from '@/lib/menuDates';
 import { cleMois, debutDeMoisIso, moisSuivant, nombreDeMoisPeriode, quotaPourPeriode } from '@/lib/aboMois';
 
 /**
@@ -197,14 +197,13 @@ const LEGACY_LS_KEYS: Record<string, string> = {
   'o-resto-ticket-intents-v1': 'o-resto-ticket-intents',
 };
 
-// Menus de la semaine : semaine de référence cantine (noms, composants, prix
-// et photos validés) tant que le Personnel n'a rien publié. Le Personnel garde
-// la main via Gestion Menu : composants, prix et publication (local + distant).
-// La base distante, quand elle contient une semaine publiée, prend le dessus.
-const DEFAULT_WEEKLY_MENUS: WeeklyMenu[] = referenceMonth();
+// Menus de la semaine : semaine courante vide tant que le Personnel n'a rien
+// publié. Le Personnel garde la main via Gestion Menu (semaine lundi → vendredi,
+// publication 5/5). La base distante, quand elle contient des menus publiés,
+// prend le dessus.
+const DEFAULT_WEEKLY_MENUS: WeeklyMenu[] = emptyWeek();
 
-// Semaine déjà enregistrée en local ? Absente = première installation → on
-// présente la semaine de référence (jamais une cantine vide par défaut).
+// Semaine déjà enregistrée en local ? Absente = première installation.
 function hasStoredWeek(): boolean {
   try {
     return localStorage.getItem(LS_KEYS.weeklyMenus) !== null;
@@ -739,13 +738,15 @@ export function RestoProvider({ children }: { children: ReactNode }) {
     load<FinanceExpense[]>(LS_KEYS.financeExpenses, []),
   );
   const [weeklyMenus, setWeeklyMenus] = useState<WeeklyMenu[]>(() => {
-    // Migration douce : les menus enregistrés avant la composition (sans items) sont normalisés.
-    // Première installation (rien en local) : semaine de référence validée.
-    if (!hasStoredWeek()) return referenceMonth();
-    return load<WeeklyMenu[]>(LS_KEYS.weeklyMenus, DEFAULT_WEEKLY_MENUS).map((m) => ({
-      ...m,
-      items: Array.isArray((m as Partial<WeeklyMenu>).items) ? (m as WeeklyMenu).items : [],
-    }));
+    // Les entrées historiques par nom de jour ne sont plus des menus valides :
+    // on ne garde que les semaines ISO (YYYY-MM-DD).
+    if (!hasStoredWeek()) return emptyWeek();
+    return load<WeeklyMenu[]>(LS_KEYS.weeklyMenus, DEFAULT_WEEKLY_MENUS)
+      .filter((m) => isIsoDateKey(m.day))
+      .map((m) => ({
+        ...m,
+        items: Array.isArray((m as Partial<WeeklyMenu>).items) ? (m as WeeklyMenu).items : [],
+      }));
   });
   const [walkInTickets, setWalkInTickets] = useState<{ token: string; reference: string; menuName: string; menuDay: string; price: number; items: WeeklyMenuItem[]; method: string; status: string; createdAt: string }[]>([]);
   const [complaints, setComplaints] = useState<Complaint[]>(() => load<Complaint[]>(LS_KEYS.complaints, []));
@@ -988,9 +989,10 @@ export function RestoProvider({ children }: { children: ReactNode }) {
           );
         }
         if (weekRes.data && weekRes.data.length > 0) {
-          const byDay = new Map<string, { name?: string; description?: string; items?: unknown; price?: unknown; dessert?: unknown }>(
-            weekRes.data.map((r) => [String((r as { day?: unknown }).day ?? ''), r as { name?: string; description?: string; items?: unknown; price?: unknown; dessert?: unknown }]),
-          );
+          type RemoteMenuRow = {
+            day?: unknown; name?: string | null; description?: string | null;
+            items?: unknown; price?: unknown; dessert?: unknown; image?: unknown;
+          };
           const cleanItems = (raw: unknown): WeeklyMenuItem[] => {
             if (!Array.isArray(raw)) return [];
             return raw
@@ -998,27 +1000,35 @@ export function RestoProvider({ children }: { children: ReactNode }) {
                 !!it && typeof (it as WeeklyMenuItem).name === 'string')
               .map((it) => ({ name: (it as WeeklyMenuItem).name.trim().slice(0, 60), price: Math.max(0, Math.floor(Number((it as WeeklyMenuItem).price) || 0)) }));
           };
-          const remote = menuMonthDays(2026, 10, 2).map((d) => {
-            const r = byDay.get(d);
-            if (!r) return { day: d, name: '', description: '', items: [] as WeeklyMenuItem[], price: 0 };
-            const decoded = decodeMenuDescription(r.description);
-            const dessert = typeof r.dessert === 'string' && r.dessert.trim() ? r.dessert.trim().slice(0, 60) : decoded.dessert;
-            return {
-              day: d,
-              name: r.name ?? '',
-              description: decoded.description,
-              items: cleanItems(r.items),
-              dessert,
-              image: decoded.image,
-              price: Math.max(0, Math.floor(Number(r.price) || 0)),
-            };
-          });
-          // La base distante est la vérité quand le Personnel a publié ;
-          // sinon (première installation) on présente la semaine de référence.
+          const remote = (weekRes.data as RemoteMenuRow[])
+            .filter((r) => typeof r.day === 'string' && isIsoDateKey(r.day))
+            .map((r) => {
+              const day = String(r.day);
+              const decoded = decodeMenuDescription(r.description);
+              const dessert = typeof r.dessert === 'string' && r.dessert.trim()
+                ? r.dessert.trim().slice(0, 60)
+                : decoded.dessert;
+              const image = typeof r.image === 'string' && r.image.trim()
+                ? normalizeImageUrl(r.image).slice(0, 500)
+                : decoded.image;
+              return {
+                day,
+                name: typeof r.name === 'string' ? r.name : '',
+                description: decoded.description,
+                items: cleanItems(r.items),
+                dessert,
+                image: image || undefined,
+                price: Math.max(0, Math.floor(Number(r.price) || 0)),
+              };
+            });
+          // La base distante est la vérité pour les jours qu'elle contient ;
+          // on conserve les autres semaines locales (brouillons / hors ligne).
           if (publishedDays(remote).length > 0) {
-            setWeeklyMenus(remote);
-          } else if (!hasStoredWeek()) {
-            setWeeklyMenus(referenceMonth());
+            setWeeklyMenus((prev) => {
+              const byDay = new Map(prev.map((menu) => [menu.day, menu]));
+              for (const menu of remote) byDay.set(menu.day, menu);
+              return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+            });
           }
         }
         if (profRes.data && profRes.data.length > 0) {
@@ -3811,6 +3821,8 @@ export function RestoProvider({ children }: { children: ReactNode }) {
   );
 
   const updateWeeklyMenu = useCallback(async (day: WeeklyMenu['day'], name: string, description: string, items: WeeklyMenuItem[] = [], price?: number, dessert?: string, image?: string) => {
+    const cleanName = (name ?? '').trim().slice(0, 80);
+    const cleanDescription = (description ?? '').trim().slice(0, 500);
     const clean = items
       .filter((it) => it && typeof it.name === 'string')
       .map((it) => ({ name: it.name.trim().slice(0, 60), price: Math.max(0, Math.floor(Number(it.price) || 0)) }))
@@ -3819,15 +3831,15 @@ export function RestoProvider({ children }: { children: ReactNode }) {
     const dayPrice = Math.max(0, Math.floor(Number(price) || 0));
     const cleanDessert = (dessert ?? '').trim().slice(0, 60);
     const cleanImage = normalizeImageUrl(image).slice(0, 500);
-    // Les colonnes dessert/image n'existent pas encore en base : on les empaquette dans
-    // `description` (marqueur interne) pour que la publication reste partagée.
-    const storedDescription = encodeMenuDescription(description, cleanDessert, cleanImage);
+    // Repli pour les bases non migrées : dessert/image restent lisibles via
+    // `description` (marqueur interne), sans bloquer la publication.
+    const storedDescription = encodeMenuDescription(cleanDescription, cleanDessert, cleanImage);
     setWeeklyMenus((prev) => {
       const existing = prev.find((m) => m.day === day);
       if (existing) {
-        return prev.map((m) => (m.day === day ? { ...m, name, description, dessert: cleanDessert, image: cleanImage || undefined, items: clean, price: dayPrice } : m));
+        return prev.map((m) => (m.day === day ? { ...m, name: cleanName, description: cleanDescription, dessert: cleanDessert, image: cleanImage || undefined, items: clean, price: dayPrice } : m));
       }
-      return [...prev, { day, name, description, dessert: cleanDessert, image: cleanImage || undefined, items: clean, price: dayPrice }];
+      return [...prev, { day, name: cleanName, description: cleanDescription, dessert: cleanDessert, image: cleanImage || undefined, items: clean, price: dayPrice }];
     });
     if (!isSupabaseConfigured) return true;
     // Persistance : l'état local est optimiste (affichage immédiat). On écrit
@@ -3835,16 +3847,33 @@ export function RestoProvider({ children }: { children: ReactNode }) {
     try {
       const { error } = await supabase
         .from('weekly_menus')
-        .upsert({ day, name, description: storedDescription, items: clean, price: dayPrice });
+        .upsert({
+          day,
+          name: cleanName,
+          description: cleanDescription,
+          items: clean,
+          price: dayPrice,
+          dessert: cleanDessert || null,
+          image: cleanImage || null,
+        });
       if (!error) return true;
-      // Colonne `price` absente (base non migrée) : on réessaie sans elle, en
-      // repliant le prix du jour dans les plats pour que les parents / la
-      // caisse voient le bon total et que la publication soit bien partagée.
+      // Base non migrée (colonnes price/dessert/image ou contrainte de jour) :
+      // on réessaie avec le schéma minimal + description empaquetée.
       const { error: retryError } = await supabase
         .from('weekly_menus')
-        .upsert({ day, name, description: storedDescription, items: foldDayPriceIntoItems(clean, dayPrice) });
+        .upsert({
+          day,
+          name: cleanName,
+          description: storedDescription,
+          items: foldDayPriceIntoItems(clean, dayPrice),
+        });
       if (!retryError) return true;
-      console.warn(`[menus] Publication de ${day} non enregistrée en base :`, retryError.message);
+      console.warn(
+        `[menus] Publication de ${day} refusée en base :`,
+        error.message,
+        '| repli :',
+        retryError.message,
+      );
       return false;
     } catch (err) {
       console.warn(`[menus] Publication de ${day} impossible :`, (err as Error).message);

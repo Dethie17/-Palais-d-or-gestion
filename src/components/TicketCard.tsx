@@ -34,7 +34,18 @@ const TicketCard = ({ day, name, description, image, items, dessert, total, high
       {/* Photo du menu */}
       {image && (
         <div className="relative h-36 overflow-hidden">
-          <img src={image} alt={`Menu du ${day}`} loading="lazy" className="w-full h-full object-cover" />
+          <img
+            src={image}
+            alt={`Menu du ${day}`}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+            onError={(event) => {
+              const img = event.currentTarget;
+              img.onerror = null;
+              img.src = 'https://images.unsplash.com/photo-1547592180-85f173990554?w=600&h=400&fit=crop';
+            }}
+          />
           <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
           <span className="absolute bottom-2 left-3 flex items-center gap-1.5 text-sm font-black uppercase tracking-widest text-white drop-shadow">
             <TicketIcon className="w-4 h-4" /> {day}

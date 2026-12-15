@@ -3,9 +3,9 @@ import { useAuth } from '@/context/AuthContext';
 import { useResto } from '@/context/RestoContext';
 import { useProducts } from '@/context/ProductContext';
 import { formatCurrency } from '@/lib/utils';
-import { menuTicketTotal, publishedDays } from '@/lib/menus';
+import { hasMenuContent, menuTicketTotal, publishedDays } from '@/lib/menus';
 import { isAboPayment } from '@/lib/ismFinance';
-import { menuMonthDays } from '@/lib/menuDates';
+import { localDateKey, menuDateLabel, menuShortDateLabel, startOfWeekIso, weekDatesOf } from '@/lib/menuDates';
 import { isOfficialFormula } from '@/lib/formulas';
 import {
   QrCode, UtensilsCrossed, Wallet, History, CalendarDays, TrendingUp,
@@ -72,14 +72,12 @@ const HomePage = ({ onNavigate }: HomePageProps) => {
 
   const dayIdx = new Date().getDay();
   const isServiceDay = dayIdx >= 1 && dayIdx <= 5;
-  const DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-  const todayName = DAY_NAMES[dayIdx];
-  const published = publishedDays(weeklyMenus);
-  const monthDays = menuMonthDays(2026, 10, 2);
-  const publishedMonthly = weeklyMenus.filter((m) => monthDays.includes(m.day) && (m.items ?? []).length > 0);
+  const todayKey = localDateKey();
+  const weekDays = weekDatesOf(startOfWeekIso());
+  const published = publishedDays(weeklyMenus).filter((m) => weekDays.includes(m.day));
   const aboRevenue = payments.filter((p) => p.status === 'paid' && isAboPayment(p, subscriptions, formulas)).reduce((s, p) => s + p.amount, 0);
   const menuDuJour = isServiceDay
-    ? (published.find((m) => m.day === todayName) ?? published[0] ?? null)
+    ? (published.find((m) => m.day === todayKey) ?? published[0] ?? null)
     : null;
   const todayValidations = validations.filter((v) => sameDay(new Date(v.validatedAt), new Date()));
   const acceptedToday = todayValidations.filter((v) => v.status === 'accepted');
@@ -214,10 +212,10 @@ const HomePage = ({ onNavigate }: HomePageProps) => {
                     {published.map((m) => (
                       <li key={m.day} className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-slate-50 border border-slate-200">
                         <span className="text-[11px] font-black px-2 py-1 rounded-lg bg-slate-800 text-white whitespace-nowrap flex-shrink-0">
-                          {m.day.slice(0, 3).toUpperCase()}
+                          {menuShortDateLabel(m.day).toUpperCase()}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block font-bold text-sm text-slate-800 truncate">{m.name || `Menu du ${m.day}`}</span>
+                          <span className="block font-bold text-sm text-slate-800 truncate">{m.name || menuDateLabel(m.day)}</span>
                           <span className="block text-xs text-slate-500 truncate">{m.items.length > 0 ? m.items.map((it) => it.name).join(' • ') : m.description}{m.dessert ? `${m.items.length > 0 || m.description ? ' • ' : ''}Dessert : ${m.dessert}` : ''}</span>
                         </span>
                         <span className="font-black text-sm text-slate-700 whitespace-nowrap flex-shrink-0">{formatCurrency(menuTicketTotal(m))}</span>
@@ -284,15 +282,16 @@ const HomePage = ({ onNavigate }: HomePageProps) => {
                 Semaine · {published.length}/5 publiée
               </div>
               <ul className="mt-3 space-y-2">
-                {weeklyMenus.map((m) => {
-                  const ok = published.some((p) => p.day === m.day);
+                {weekDays.map((day) => {
+                  const menu = published.find((p) => p.day === day);
+                  const ok = !!menu;
                   return (
-                    <li key={m.day} className="flex items-center gap-2.5 text-sm">
+                    <li key={day} className="flex items-center gap-2.5 text-sm">
                       <span className={`text-[11px] font-black px-2 py-1 rounded-lg whitespace-nowrap ${ok ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-400'}`}>
-                        {m.day.slice(0, 3).toUpperCase()}
+                        {menuShortDateLabel(day).toUpperCase()}
                       </span>
                       <span className={`min-w-0 flex-1 truncate ${ok ? 'font-semibold text-slate-700' : 'text-slate-400'}`}>
-                        {ok ? (m.name || `Menu du ${m.day}`) : 'Non composé'}
+                        {ok ? (menu.name || menuDateLabel(day)) : 'Non composé'}
                       </span>
                       <span className={`text-[11px] font-bold ${ok ? 'text-emerald-600' : 'text-slate-400'}`}>{ok ? 'Publié' : 'Brouillon'}</span>
                     </li>
@@ -328,7 +327,7 @@ const HomePage = ({ onNavigate }: HomePageProps) => {
             <StatCard label="Repas servis (jour)" value={acceptedToday.length} />
             <StatCard label="Abonnements actifs" value={stats.activeClients} />
 
-            <StatCard label="Menus publiés" value={`${publishedMonthly.length}/${monthDays.length}`} />
+            <StatCard label="Menus publiés" value={`${published.length}/5`} />
           </div>
 
           <div className="grid md:grid-cols-2 gap-4">
@@ -389,8 +388,8 @@ function ClientHeroStats({ kidsCount, mealsLeft, onChildren, onSub }: {
   );
 }
 
-function MenuDuJourCard({ menu, actionLabel, onAction }: { menu: { day: string; name: string; description?: string; price?: number; items: { name: string; price: number }[] } | null; actionLabel?: string; onAction?: () => void }) {
-  if (!menu || (menu.items ?? []).length === 0) {
+function MenuDuJourCard({ menu, actionLabel, onAction }: { menu: { day: string; name: string; description?: string; dessert?: string; price?: number; items: { name: string; price: number }[] } | null; actionLabel?: string; onAction?: () => void }) {
+  if (!menu || !hasMenuContent(menu)) {
     return (
       <div className="bg-white rounded-2xl shadow border-2 border-dashed border-slate-200 p-8 text-center">
         <p className="font-black text-slate-800">Menus en préparation</p>
@@ -403,12 +402,17 @@ function MenuDuJourCard({ menu, actionLabel, onAction }: { menu: { day: string; 
     <div className="bg-white rounded-2xl shadow border border-slate-200 overflow-hidden">
       <div className="p-5">
       <div className="flex items-center gap-2 font-bold text-slate-800">
-        <CalendarDays className="w-5 h-5 text-slate-400" /> Menu — {menu.day}
+        <CalendarDays className="w-5 h-5 text-slate-400" /> Menu — {menuDateLabel(menu.day)}
       </div>
+      {menu.name && <p className="mt-1 text-sm font-bold text-slate-700">{menu.name}</p>}
+      {menu.description && <p className="mt-1 text-sm text-slate-500">{menu.description}</p>}
       <ul className="mt-2 space-y-1 text-sm">
         {menu.items.map((it) => (
           <li key={it.name} className="flex justify-between"><span className="flex items-center gap-1.5"><UtensilsCrossed className="w-3.5 h-3.5 text-slate-400" /> {it.name}</span></li>
         ))}
+        {menu.dessert && (
+          <li className="flex items-center gap-1.5 text-amber-700"><span className="font-semibold">Dessert :</span> {menu.dessert}</li>
+        )}
       </ul>
       <div className="mt-3 flex items-center justify-between">
         <p className="font-extrabold text-lg">{formatCurrency(total)}</p>
