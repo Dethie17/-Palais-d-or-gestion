@@ -3,7 +3,7 @@ import { useResto } from '@/context/RestoContext';
 import type { Child } from '@/types/menu';
 import { isValidSnPhone } from '@/lib/wave';
 import {
-  moisSuivant, labelMois, debutDeMoisIso, etatMoisMultiEnfants, cleMois,
+  moisSuivant, labelMois, debutDeMoisIso, etatMoisMultiEnfants, cleMois, premierMoisPayable,
   type MoisAvecEtatGroupe, type MoisCle,
 } from '@/lib/aboMois';
 import { cycleOfClass, CYCLE_LABEL } from '@/lib/schoolCycles';
@@ -72,7 +72,9 @@ const PayerAbonnementSection = ({ kids, start, onError }: {
       .filter((x): x is MoisCle => !!x)
       .sort()[0];
     const creationCle = cleMois(profile?.createdAt) ?? cleMois(profile?.updatedAt) ?? childCreated;
-    const minCle: MoisCle = creationCle && creationCle > '2026-11' ? creationCle : '2026-11';
+    // On ne propose jamais un mois passé : aujourd'hui (15/12/2026) la liste
+    // commence à décembre 2026, puis janvier → juin 2027.
+    const minCle: MoisCle = premierMoisPayable(creationCle);
     // Année scolaire : de minCle jusqu'à juin 2027.
     const disponibles: { cle: MoisCle; label: string }[] = [];
     let cle: MoisCle = minCle;

@@ -61,9 +61,12 @@ export function publishedDays<T extends MenuContent>(menus: T[]): T[] {
   return menus.filter(hasMenuContent);
 }
 
+/** Nombre minimum de jours composés pour publier une semaine. */
+export const MIN_WEEK_PUBLISH_DAYS = 3;
+
 /**
  * Semaine complète : chacun des 5 jours attendus (lundi → vendredi de la
- * semaine choisie) porte un contenu. Aucune publication partielle possible.
+ * semaine choisie) porte un contenu.
  */
 export function isWeekComplete(menus: MenuContent[], expectedDays: string[] = weekDates()): boolean {
   if (expectedDays.length === 0) return false;
@@ -73,9 +76,17 @@ export function isWeekComplete(menus: MenuContent[], expectedDays: string[] = we
   });
 }
 
-/** Publication autorisée uniquement quand les 5 jours de la semaine sont remplis. */
+/**
+ * Publication autorisée dès 3 jours composés sur les 5 (semaine courte,
+ * jour férié, vendredi sans cantine…). Les jours vides restent non publiés.
+ */
 export function isWeekPublishable(menus: MenuContent[], expectedDays: string[] = weekDates()): boolean {
-  return isWeekComplete(menus, expectedDays);
+  if (expectedDays.length === 0) return false;
+  const composed = expectedDays.filter((day) => {
+    const menu = menus.find((item) => item.day === day);
+    return !!menu && hasMenuContent(menu);
+  }).length;
+  return composed >= Math.min(MIN_WEEK_PUBLISH_DAYS, expectedDays.length);
 }
 
 /** Normalise un plat saisi par le DG : nom requis, prix entier ≥ 0, sinon null. */

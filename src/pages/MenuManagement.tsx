@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Product, ProductExtra } from '@/types/menu';
 import { categories } from '@/data/mockData';
 import { formatCurrency } from '@/lib/utils';
-import { isWeekPublishable, publishedDays } from '@/lib/menus';
+import { isWeekPublishable, MIN_WEEK_PUBLISH_DAYS, publishedDays } from '@/lib/menus';
 import { Plus, Edit2, Trash2, X, Check, CalendarDays, Eye, ChevronLeft, ChevronRight } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useProducts } from '@/context/ProductContext';
@@ -147,7 +147,7 @@ const MenuManagement = () => {
             <p className="text-sm font-bold text-slate-700" data-testid="menu-week-label">{weekRangeLabel(weekStart)}</p>
             <p className="text-xs text-slate-500 mt-1">
               Renseignez le repas, le dessert et, si vous le souhaitez, une image pour chacun des 5 jours (lundi → vendredi).
-              La semaine est publiée seulement quand les 5 jours sont composés.
+              La semaine est publiable dès {MIN_WEEK_PUBLISH_DAYS} jours composés sur 5 ; les jours vides restent non publiés.
             </p>
           </div>
           <div className="flex items-center gap-1.5 self-start">
@@ -247,7 +247,7 @@ const MenuManagement = () => {
             data-testid="menu-publish"
             onClick={() => void saveWeekMenus()}
             disabled={!canPublish || publishing}
-            title={canPublish ? 'Publier la semaine (Accès Abonné + Espace Repas)' : 'Complétez les 5 jours pour publier'}
+            title={canPublish ? 'Publier la semaine (Accès Abonné + Espace Repas)' : `Composez au moins ${MIN_WEEK_PUBLISH_DAYS} jours pour publier`}
             className="px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-700 disabled:bg-slate-200 disabled:text-slate-400"
           >
             {publishing ? 'Publication…' : 'Publier la semaine (parents + Espace Repas)'}
@@ -256,7 +256,7 @@ const MenuManagement = () => {
             data-testid="menu-week-count"
             className={`text-xs font-bold px-3 py-1.5 rounded-full ${canPublish ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}
           >
-            {composedCount}/5 jours composés{canPublish ? ' — publication possible' : ` — ${5 - composedCount} jour(s) à compléter`}
+            {composedCount}/5 jours composés{canPublish ? ' — publication possible' : ` — encore ${MIN_WEEK_PUBLISH_DAYS - composedCount} jour(s) minimum`}
           </span>
           {weekSaved && <span className="text-xs font-bold text-green-700">Semaine publiée ✓ (visible parents + Espace Repas)</span>}
         </div>

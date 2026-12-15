@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  cleMois, labelMois, debutDeMoisIso, moisSuivant, prochainsMois,
+  cleMois, labelMois, debutDeMoisIso, moisSuivant, prochainsMois, premierMoisPayable,
   abonnementCouvreMois, moisCouverts, selectionConsecutive, etatMoisPourAbonnements,
   nombreDeMoisPeriode, quotaPourPeriode,
 } from '@/lib/aboMois';
@@ -28,6 +28,13 @@ describe('aboMois — clés et libellés', () => {
     expect(l).toHaveLength(3);
     expect(l[0].cle).toBe('2026-11');
     expect(l[1].cle).toBe('2026-12');
+  });
+
+  it('au 15 décembre 2026, le premier mois payable est décembre', () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    expect(premierMoisPayable('2026-11-02T10:00:00Z', now)).toBe('2026-12');
+    expect(premierMoisPayable(null, now)).toBe('2026-12');
+    expect(premierMoisPayable('2027-01-05T10:00:00Z', now)).toBe('2027-01');
   });
 });
 

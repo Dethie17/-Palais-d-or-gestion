@@ -39,6 +39,20 @@ export function labelMois(yyyyMM: MoisCle | null | undefined): string {
   return `${MOIS_NOMS[Number(m[2]) - 1] ?? '—'} ${m[1]}`;
 }
 
+/**
+ * Premier mois payable : jamais avant le mois courant.
+ * Au 15/12/2026, la liste commence à décembre 2026 (pas novembre).
+ * Un compte créé plus tard commence au mois de sa création.
+ */
+export function premierMoisPayable(
+  creationIso: string | Date | null | undefined,
+  now: Date = new Date(),
+): MoisCle {
+  const courant = cleMois(now) as MoisCle;
+  const creation = cleMois(creationIso);
+  return creation && creation > courant ? creation : courant;
+}
+
 /** ISO du 1er jour du mois (UTC) — Dakar = GMT. */
 export function debutDeMoisIso(yyyyMM: MoisCle): string {
   const m = /^(\d{4})-(\d{2})$/.exec(yyyyMM);

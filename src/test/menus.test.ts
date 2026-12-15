@@ -80,40 +80,51 @@ describe('composition des menus du jour (DG)', () => {
     expect(isWeekComplete([], WEEK)).toBe(false);
   });
 
-  it('publication impossible tant que les 5 jours ne sont pas remplis', () => {
-    const four = WEEK.slice(0, 4).map((day) => ({
+  it('publication possible dès 3 jours composés sur 5', () => {
+    const days = WEEK.map((day) => ({
       day,
       items: [{ name: 'Plat', price: 1000 }],
     }));
-    expect(isWeekPublishable(four, WEEK)).toBe(false);
-    expect(isWeekPublishable(four.slice(0, 1), WEEK)).toBe(false);
+    expect(isWeekPublishable(days.slice(0, 2), WEEK)).toBe(false);
+    expect(isWeekPublishable(days.slice(0, 3), WEEK)).toBe(true);
+    expect(isWeekPublishable(days.slice(0, 4), WEEK)).toBe(true);
+    expect(isWeekPublishable(days, WEEK)).toBe(true);
     expect(isWeekPublishable([], WEEK)).toBe(false);
     expect(isWeekPublishable([{ day: WEEK[0], items: [] }], WEEK)).toBe(false);
-    expect(isWeekPublishable([...four, { day: WEEK[4], items: [{ name: 'Plat', price: 1000 }] }], WEEK)).toBe(true);
   });
 
-  it('description ou dessert remplissent un jour ; les 5 restent obligatoires', () => {
-    const four = WEEK.slice(0, 4).map((day, i) => ({
+  it('description ou dessert remplissent un jour ; 3 jours suffisent', () => {
+    const three = WEEK.slice(0, 3).map((day, i) => ({
       day,
       items: [],
       description: i % 2 === 0 ? 'Tacos + Jus' : '',
       dessert: i % 2 === 0 ? '' : 'Fruit de saison',
     }));
-    expect(isWeekPublishable(four, WEEK)).toBe(false);
-    expect(publishedDays(four).map((m) => m.day)).toEqual(WEEK.slice(0, 4));
-    expect(isWeekPublishable([...four, { day: WEEK[4], items: [], dessert: 'Fruit de saison' }], WEEK)).toBe(true);
+    expect(isWeekPublishable(three, WEEK)).toBe(true);
+    expect(publishedDays(three).map((m) => m.day)).toEqual(WEEK.slice(0, 3));
+    expect(isWeekPublishable(three.slice(0, 2), WEEK)).toBe(false);
+    expect(isWeekPublishable([...three, { day: WEEK[3], items: [], dessert: 'Fruit de saison' }], WEEK)).toBe(true);
     expect(isWeekPublishable([{ day: WEEK[0], items: [], description: '  ', dessert: '' }], WEEK)).toBe(false);
   });
 
-  it('une image seule compte comme contenu, mais ne publie pas une semaine incomplète', () => {
-    const menus = [
+  it('une image seule compte comme contenu, 3 images publient la semaine', () => {
+    const two = [
       { day: WEEK[0], items: [], description: '', dessert: '', image: 'https://example.com/lundi.jpg' },
       { day: WEEK[1], items: [], description: '', dessert: '', image: '   ' },
     ];
-    expect(hasMenuContent(menus[0])).toBe(true);
-    expect(hasMenuContent(menus[1])).toBe(false);
-    expect(isWeekPublishable(menus, WEEK)).toBe(false);
-    expect(publishedDays(menus).map((m) => m.day)).toEqual([WEEK[0]]);
+    expect(hasMenuContent(two[0])).toBe(true);
+    expect(hasMenuContent(two[1])).toBe(false);
+    expect(isWeekPublishable(two, WEEK)).toBe(false);
+    expect(publishedDays(two).map((m) => m.day)).toEqual([WEEK[0]]);
+    expect(isWeekPublishable([
+      ...two,
+      { day: WEEK[2], items: [], description: '', dessert: '', image: 'https://example.com/mercredi.jpg' },
+    ], WEEK)).toBe(false);
+    expect(isWeekPublishable([
+      { day: WEEK[0], items: [], description: '', dessert: '', image: 'https://example.com/lundi.jpg' },
+      { day: WEEK[1], items: [], description: '', dessert: '', image: 'https://example.com/mardi.jpg' },
+      { day: WEEK[2], items: [], description: '', dessert: '', image: 'https://example.com/mercredi.jpg' },
+    ], WEEK)).toBe(true);
   });
 
   it('jours publiés = ceux avec un plat, une description, un dessert ou une image', () => {
