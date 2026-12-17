@@ -102,6 +102,14 @@ describe('Permission — suppression définitive d’un parent', () => {
     expect(screen.queryAllByRole('button', { name: /Entités/i })).toHaveLength(0);
   });
 
+  it('nav Espace ISM : les deux espaces sont accessibles', () => {
+    états.user = { username: 'session-admin', role: 'admin' };
+    render(<SpaceTopNav currentPage="dashboard" onNavigate={vi.fn()} />);
+    expect(screen.getAllByRole('button', { name: /Finance/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /Espace RH/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /Recharge budget/i }).length).toBeGreaterThan(0);
+  });
+
   it('le Superviseur voit le bouton Supprimer', async () => {
     hop('personnel');
     await screen.findByRole('heading', { name: /utilisateurs/i });
