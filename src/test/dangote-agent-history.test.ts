@@ -15,9 +15,9 @@ describe('Gestion des agents Dangote par espace', () => {
     expect(callerMayCreateAgentRole('superviseur-dangote', 'agent-dangote')).toBe(false);
   });
 
-  it('seul l’admin garde la main sur les deux agents', () => {
-    expect(callerMayCreateAgentRole('admin', 'agent-dangote')).toBe(true);
-    expect(callerMayCreateAgentRole('admin', 'agent-miams')).toBe(true);
+  it('l’admin ISM n’a aucune main sur les agents Dangote', () => {
+    expect(callerMayCreateAgentRole('admin', 'agent-dangote')).toBe(false);
+    expect(callerMayCreateAgentRole('admin', 'agent-miams')).toBe(false);
     expect(callerMayCreateAgentRole('agent-dangote', 'agent-dangote')).toBe(false);
     expect(callerMayCreateAgentRole('agent-miams', 'agent-miams')).toBe(false);
   });
@@ -25,7 +25,7 @@ describe('Gestion des agents Dangote par espace', () => {
   it('réserve la gestion des agents à leur espace métier', () => {
     expect(agentRolesForCaller('rh')).toEqual(['agent-dangote']);
     expect(agentRolesForCaller('superviseur-dangote')).toEqual(['agent-miams']);
-    expect(agentRolesForCaller('admin')).toEqual(['agent-dangote', 'agent-miams']);
+    expect(agentRolesForCaller('admin')).toEqual([]);
     expect(agentRolesForCaller('agent-dangote')).toEqual([]);
     expect(agentRolesForCaller('agent-miams')).toEqual([]);
   });

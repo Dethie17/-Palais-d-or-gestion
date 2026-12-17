@@ -78,7 +78,7 @@ interface PendingEntry {
 const DangoteAgentMiamsPage = () => {
   const { user } = useAuth();
   const entiteId = user?.entiteId ?? '';
-  const allowed = user?.role === 'agent-miams' || user?.role === 'admin';
+  const allowed = user?.role === 'agent-miams';
 
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);

@@ -9,11 +9,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
  */
 
 const auth = vi.hoisted(() => ({
-  caller: null as { userId: string; username: string; role: string; establishmentId: string | null } | null,
+  caller: null as { userId: string; username: string; role: string; establishmentId: string | null; entiteId?: string | null } | null,
 }));
 
 const db = vi.hoisted(() => ({
-  users: [] as { username: string; role: string; auth_id?: string | null }[],
+  users: [] as { username: string; role: string; entite_id?: string | null; auth_id?: string | null }[],
   children: [] as { id: string; parent_username: string }[],
 }));
 
@@ -108,12 +108,13 @@ function fakeReq(body: unknown): IncomingMessage {
   return req;
 }
 
-const parent = { username: 'parent-a1', role: 'client', auth_id: 'auth-1' };
-const caissier = { username: 'caissier-a2', role: 'gestionnaire', auth_id: 'auth-2' };
+const parent = { username: 'parent-a1', role: 'client', entite_id: 'ent-ism', auth_id: 'auth-1' };
+const caissier = { username: 'caissier-a2', role: 'gestionnaire', entite_id: 'ent-ism', auth_id: 'auth-2' };
+const dgDangote = { username: 'rh-dangote', role: 'rh', entite_id: 'ent-dangote', auth_id: 'auth-3' };
 
 function send(caller: typeof auth.caller, target: string) {
   auth.caller = caller;
-  db.users = [parent, caissier];
+  db.users = [parent, caissier, dgDangote];
   db.children = [{ id: 'C-1', parent_username: 'parent-a1' }];
   return async () => {
     const { res, state } = fakeRes();
@@ -126,38 +127,45 @@ function send(caller: typeof auth.caller, target: string) {
 
 describe('delete-user — suppression réservée au Superviseur et au DG', () => {
   it('le Superviseur supprime un parent (client)', async () => {
-    const run = send({ userId: 'u1', username: 'sup', role: 'personnel', establishmentId: null }, 'parent-a1');
+    const run = send({ userId: 'u1', username: 'sup', role: 'personnel', establishmentId: null, entiteId: 'ent-ism' }, 'parent-a1');
     const { status, body } = await run();
     expect(body, `status=${status} body=${JSON.stringify(body)}`).toMatchObject({ ok: true, username: 'parent-a1' });
     expect(status).toBe(200);
   });
 
   it('le DG supprime un parent — et aussi un compte du personnel', async () => {
-    const run = send({ userId: 'u2', username: 'dg', role: 'admin', establishmentId: null }, 'parent-a1');
+    const run = send({ userId: 'u2', username: 'dg', role: 'admin', establishmentId: null, entiteId: 'ent-ism' }, 'parent-a1');
     expect((await run()).status).toBe(200);
 
-    const runStaff = send({ userId: 'u2', username: 'dg', role: 'admin', establishmentId: null }, 'caissier-a2');
+    const runStaff = send({ userId: 'u2', username: 'dg', role: 'admin', establishmentId: null, entiteId: 'ent-ism' }, 'caissier-a2');
     const { status, body } = await runStaff();
     expect(status).toBe(200);
     expect(body.ok).toBe(true);
   });
 
+  it('le DG ISM ne supprime aucun compte Dangote', async () => {
+    const run = send({ userId: 'u2', username: 'dg', role: 'admin', establishmentId: null, entiteId: 'ent-ism' }, 'rh-dangote');
+    const { status, body } = await run();
+    expect(status).toBe(403);
+    expect(body.error).toMatch(/comptes Dangote/i);
+  });
+
   it('le superviseur ne supprime PAS un collègue du staff', async () => {
-    const run = send({ userId: 'u1', username: 'sup', role: 'personnel', establishmentId: null }, 'caissier-a2');
+    const run = send({ userId: 'u1', username: 'sup', role: 'personnel', establishmentId: null, entiteId: 'ent-ism' }, 'caissier-a2');
     const { status, body } = await run();
     expect(status).toBe(403);
     expect(body.error).toMatch(/seuls les comptes parents/i);
   });
 
   it('le Caissier (gestionnaire) est refusé', async () => {
-    const run = send({ userId: 'u3', username: 'caisse', role: 'gestionnaire', establishmentId: null }, 'parent-a1');
+    const run = send({ userId: 'u3', username: 'caisse', role: 'gestionnaire', establishmentId: null, entiteId: 'ent-ism' }, 'parent-a1');
     const { status, body } = await run();
     expect(status).toBe(403);
     expect(body.error).toMatch(/droits insuffisants/i);
   });
 
   it('le parent (client) est refusé', async () => {
-    const run = send({ userId: 'u4', username: 'parent-a1', role: 'client', establishmentId: null }, 'parent-a1');
+    const run = send({ userId: 'u4', username: 'parent-a1', role: 'client', establishmentId: null, entiteId: 'ent-ism' }, 'parent-a1');
     const { status, body } = await run();
     expect(status).toBe(403);
   });

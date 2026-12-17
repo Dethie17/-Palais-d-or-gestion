@@ -80,13 +80,18 @@ describe('Permission — suppression définitive d’un parent', () => {
     expect(ROLE_PAGES.client).not.toContain('profile');
   });
 
-  it('matrice Dangote : plus de page « Entités » pour les rôles Dangote', () => {
+  it('matrice : la gestion des entités n’est exposée à aucun espace', () => {
+    expect(canAccess('admin', 'entities')).toBe(false);
+    expect(canAccess('personnel', 'entities')).toBe(false);
+    expect(canAccess('client', 'entities')).toBe(false);
     expect(canAccess('rh', 'entities')).toBe(false);
     expect(canAccess('superviseur-dangote', 'entities')).toBe(false);
     expect(canAccess('employe-dangote', 'entities')).toBe(false);
     expect(ROLE_PAGES.rh).not.toContain('entities');
     expect(ROLE_PAGES['superviseur-dangote']).not.toContain('entities');
     expect(ROLE_PAGES['employe-dangote']).not.toContain('entities');
+    expect(ROLE_PAGES.personnel).not.toContain('entities');
+    expect(ROLE_PAGES.client).not.toContain('entities');
   });
 
   it('nav Superviseur : « Gestion du menu » visible, « Mon compte » absent', () => {
@@ -102,12 +107,24 @@ describe('Permission — suppression définitive d’un parent', () => {
     expect(screen.queryAllByRole('button', { name: /Entités/i })).toHaveLength(0);
   });
 
-  it('nav Espace ISM : les deux espaces sont accessibles', () => {
+  it('nav Espace ISM : aucun espace Dangote', () => {
     états.user = { username: 'session-admin', role: 'admin' };
     render(<SpaceTopNav currentPage="dashboard" onNavigate={vi.fn()} />);
     expect(screen.getAllByRole('button', { name: /Finance/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: /Espace RH/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: /Recharge budget/i }).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole('button', { name: /Espace RH/i })).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /Recharge budget/i })).toHaveLength(0);
+    expect(canAccess('admin', 'finance')).toBe(true);
+    expect(ROLE_PAGES.admin.some((page) => page.startsWith('dangote-'))).toBe(false);
+  });
+
+  it('matrice : l’admin ISM n’accède à aucune page Dangote', () => {
+    expect(canAccess('admin', 'dangote-rh')).toBe(false);
+    expect(canAccess('admin', 'dangote-budget-recharge')).toBe(false);
+    expect(canAccess('admin', 'dangote-import-employes')).toBe(false);
+    expect(canAccess('admin', 'dangote-qrgallery')).toBe(false);
+    expect(canAccess('admin', 'dangote-superviseur')).toBe(false);
+    expect(canAccess('admin', 'dangote-agent-entree')).toBe(false);
+    expect(canAccess('admin', 'dangote-agent-miams')).toBe(false);
   });
 
   it('le Superviseur voit le bouton Supprimer', async () => {

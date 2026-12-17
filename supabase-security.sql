@@ -231,7 +231,7 @@ $$;
 -- Le rôle ne peut plus être écrit que par un administrateur authentifié
 -- (voir la politique « admin_write » plus bas), jamais par le porteur du rôle.
 revoke all on table public.users from anon;
-grant select (username, role, auth_id, establishment_id, qr_token, id)
+grant select (username, role, auth_id, establishment_id, entite_id, qr_token, id)
   on public.users to authenticated;
 grant update (username, role, establishment_id, qr_token)
   on public.users to authenticated;
@@ -426,14 +426,18 @@ revoke all on public.users from anon;
 revoke all on public.users from authenticated;
 grant insert (username, role, auth_id, qr_token, establishment_id)
   on public.users to authenticated;
-grant select (username, role, auth_id, establishment_id, qr_token, id)
+grant select (username, role, auth_id, establishment_id, entite_id, qr_token, id)
   on public.users to authenticated;
 grant update (username, role, establishment_id, qr_token)
   on public.users to authenticated;
 
 drop policy if exists users_read on public.users;
 create policy users_read on public.users for select
-  using (public.is_admin() or auth_id = auth.uid() or (auth_id is null and username = public.current_app_username()));
+  using (
+    auth_id = auth.uid()
+    or (auth_id is null and username = public.current_app_username())
+    or (public.is_admin() and entite_id = public.current_entite_id())
+  );
 
 drop policy if exists users_self_register on public.users;
 create policy users_self_register on public.users for insert
@@ -441,8 +445,8 @@ create policy users_self_register on public.users for insert
 
 drop policy if exists users_admin_write on public.users;
 create policy users_admin_write on public.users for update
-  using (public.is_admin())
-  with check (public.is_admin());
+  using (public.is_admin() and entite_id = public.current_entite_id())
+  with check (public.is_admin() and entite_id = public.current_entite_id());
 
 -- On retire aussi le droit de se supprimer soi-même : un profil fantôme
 -- resterait sans propriétaire Auth, donc accessible par personne — mieux vaut

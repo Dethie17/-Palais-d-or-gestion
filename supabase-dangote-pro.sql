@@ -274,8 +274,8 @@ AS $$
     SELECT 1
     FROM public.users u
     WHERE u.auth_id = auth.uid()
-      AND u.role IN ('admin', 'rh', 'superviseur-dangote')
-      AND (p_entite_id IS NULL OR u.entite_id = p_entite_id OR u.role = 'admin')
+      AND u.role IN ('rh', 'superviseur-dangote')
+      AND (p_entite_id IS NULL OR u.entite_id = p_entite_id)
   );
 $$;
 
@@ -290,8 +290,8 @@ AS $$
     SELECT 1
     FROM public.users u
     WHERE u.auth_id = auth.uid()
-      AND u.role IN ('admin', 'rh')
-      AND (p_entite_id IS NULL OR u.entite_id = p_entite_id OR u.role = 'admin')
+      AND u.role IN ('rh')
+      AND (p_entite_id IS NULL OR u.entite_id = p_entite_id)
   );
 $$;
 
@@ -326,7 +326,7 @@ AS $$
       FROM public.users u
       WHERE u.auth_id = p_acteur_id
         AND u.role = ANY (p_roles)
-        AND (u.entite_id = p_entite_id OR u.role = 'admin')
+        AND u.entite_id = p_entite_id
     );
 $$;
 
@@ -368,7 +368,7 @@ DECLARE
   v_details JSONB;
 BEGIN
   IF NOT public.dangote_actor_allowed(
-    p_acteur_id, p_entite_id, ARRAY['admin', 'rh', 'superviseur-dangote']
+    p_acteur_id, p_entite_id, ARRAY['rh', 'superviseur-dangote']
   ) THEN
     RETURN jsonb_build_object('outcome', 'forbidden', 'message', 'Droits insuffisants.');
   END IF;
@@ -600,7 +600,7 @@ DECLARE
   v_reference TEXT;
 BEGIN
   IF NOT public.dangote_actor_allowed(
-    p_acteur_id, p_entite_id, ARRAY['admin', 'rh', 'superviseur-dangote']
+    p_acteur_id, p_entite_id, ARRAY['rh', 'superviseur-dangote']
   ) THEN
     RETURN jsonb_build_object('outcome', 'forbidden', 'message', 'Droits insuffisants.');
   END IF;
@@ -824,7 +824,7 @@ DECLARE
   v_employe public.dangote_employes%ROWTYPE;
 BEGIN
   IF NOT public.dangote_actor_allowed(
-    p_acteur_id, p_entite_id, ARRAY['admin', 'rh']
+    p_acteur_id, p_entite_id, ARRAY['rh']
   ) THEN
     RETURN jsonb_build_object('outcome', 'forbidden', 'message', 'Droits insuffisants.');
   END IF;

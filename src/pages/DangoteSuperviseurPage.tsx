@@ -96,7 +96,7 @@ const emptySettings: SettingsForm = {
 const DangoteSuperviseurPage = () => {
   const { user } = useAuth();
   const entiteId = user?.entiteId ?? '';
-  const allowed = Boolean(user && (user.role === 'superviseur-dangote' || user.role === 'admin'));
+  const allowed = user?.role === 'superviseur-dangote';
 
   const [dashboard, setDashboard] = useState<DangoteDashboard | null>(null);
   const [loading, setLoading] = useState(true);

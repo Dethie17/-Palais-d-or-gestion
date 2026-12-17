@@ -32,7 +32,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { adminClient, SupabaseAdminConfigError } from '../_lib/supabaseAdmin.js';
-import { requireRole, DELETE_USER_ROLES } from '../_lib/session.js';
+import { requireRole, DELETE_USER_ROLES, isDangoteRole, type AppRole } from '../_lib/session.js';
 import { authEmailForUser, findAuthUserByEmail } from '../_lib/parentAuth.js';
 import {
   handlePreflight,
@@ -121,7 +121,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   // à part, selon le schéma réellement présent.
   const { data: profileRow, error: lookupError } = await db
     .from('users')
-    .select('username, role')
+    .select('username, role, entite_id')
     .eq('username', username)
     .maybeSingle();
 
@@ -133,7 +133,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return sendJson(res, 200, { ok: true, username, alreadyAbsent: true });
   }
 
-  const target = profileRow as { role?: string | null };
+  const target = profileRow as { role?: string | null; entite_id?: string | null };
+  if (!target.role || isDangoteRole(target.role as AppRole)) {
+    return sendError(res, 403, 'La Direction ISM ne gère pas les comptes Dangote.');
+  }
+  if (!caller.entiteId || target.entite_id !== caller.entiteId) {
+    return sendError(res, 403, 'Compte hors de votre entité.');
+  }
 
   // Lien identité ↔ Auth : tolère l'absence de la colonne (schéma historique).
   let authId: string | null = null;

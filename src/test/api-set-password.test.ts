@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const authState = vi.hoisted(() => ({
-  caller: null as { userId: string; username: string; role: string; establishmentId: string | null } | null,
+  caller: null as { userId: string; username: string; role: string; establishmentId: string | null; entiteId?: string | null } | null,
 }));
 
 const dbState = vi.hoisted(() => ({
@@ -89,8 +89,8 @@ beforeEach(() => {
 
 describe('Réinitialisation de mot de passe', () => {
   it('réinitialise via /api/auth/create-user?action=set-password', async () => {
-    authState.caller = { userId: 'u1', username: 'admin', role: 'admin', establishmentId: null };
-    dbState.profile = { auth_id: 'auth-1' };
+    authState.caller = { userId: 'u1', username: 'admin', role: 'admin', establishmentId: null, entiteId: 'ent-ism' };
+    dbState.profile = { auth_id: 'auth-1', role: 'client', entite_id: 'ent-ism' };
     const { default: handler } = await import('../../api/auth/create-user');
     const { res, state } = fakeRes();
 
@@ -108,8 +108,8 @@ describe('Réinitialisation de mot de passe', () => {
   });
 
   it('accepte encore l’ancienne route /api/auth/set-password', async () => {
-    authState.caller = { userId: 'u1', username: 'admin', role: 'admin', establishmentId: null };
-    dbState.profile = { auth_id: 'auth-1' };
+    authState.caller = { userId: 'u1', username: 'admin', role: 'admin', establishmentId: null, entiteId: 'ent-ism' };
+    dbState.profile = { auth_id: 'auth-1', role: 'client', entite_id: 'ent-ism' };
     const { default: handler } = await import('../../api/auth/create-user');
     const { res, state } = fakeRes();
 
@@ -161,9 +161,64 @@ describe('Réinitialisation de mot de passe', () => {
     expect(dbState.updates).toHaveLength(0);
   });
 
+  it('refuse la réinitialisation d’un compte Dangote par l’admin ISM', async () => {
+    authState.caller = { userId: 'u1', username: 'admin', role: 'admin', establishmentId: null, entiteId: 'ent-ism' };
+    dbState.profile = { auth_id: 'auth-1', role: 'rh', entite_id: 'ent-dangote' };
+    const { default: handler } = await import('../../api/auth/create-user');
+    const { res, state } = fakeRes();
+
+    await handler(
+      fakeReq(
+        { username: 'awa', password: 'secret123' },
+        '/api/auth/create-user?action=set-password',
+      ),
+      res,
+    );
+
+    expect(state.status).toBe(403);
+    expect(dbState.updates).toHaveLength(0);
+  });
+
+  it('refuse la réinitialisation d’un compte d’une autre entité', async () => {
+    authState.caller = { userId: 'u1', username: 'admin', role: 'admin', establishmentId: null, entiteId: 'ent-ism' };
+    dbState.profile = { auth_id: 'auth-1', role: 'client', entite_id: 'ent-dangote' };
+    const { default: handler } = await import('../../api/auth/create-user');
+    const { res, state } = fakeRes();
+
+    await handler(
+      fakeReq(
+        { username: 'awa', password: 'secret123' },
+        '/api/auth/create-user?action=set-password',
+      ),
+      res,
+    );
+
+    expect(state.status).toBe(403);
+    expect(state.body).toMatch(/hors de votre entité/i);
+    expect(dbState.updates).toHaveLength(0);
+  });
+
+  it('refuse qu’un personnel modifie un autre compte que parent', async () => {
+    authState.caller = { userId: 'u1', username: 'staff', role: 'personnel', establishmentId: null, entiteId: 'ent-ism' };
+    dbState.profile = { auth_id: 'auth-1', role: 'gestionnaire', entite_id: 'ent-ism' };
+    const { default: handler } = await import('../../api/auth/create-user');
+    const { res, state } = fakeRes();
+
+    await handler(
+      fakeReq(
+        { username: 'awa', password: 'secret123' },
+        '/api/auth/create-user?action=set-password',
+      ),
+      res,
+    );
+
+    expect(state.status).toBe(403);
+    expect(dbState.updates).toHaveLength(0);
+  });
+
   it('refuse un mot de passe trop court', async () => {
-    authState.caller = { userId: 'u1', username: 'admin', role: 'admin', establishmentId: null };
-    dbState.profile = { auth_id: 'auth-1' };
+    authState.caller = { userId: 'u1', username: 'admin', role: 'admin', establishmentId: null, entiteId: 'ent-ism' };
+    dbState.profile = { auth_id: 'auth-1', role: 'client', entite_id: 'ent-ism' };
     const { default: handler } = await import('../../api/auth/create-user');
     const { res, state } = fakeRes();
 

@@ -21,18 +21,21 @@ const ISM_PAGES: PageName[] = [
   // Les QR Cartes Student ne sont pas exposés à l'Espace ISM :
   // émission et impression restent côté Superviseur (terrain).
 ];
+export const ISM_ROLES: UserRole[] = ['client', 'personnel', 'gestionnaire', 'admin'];
+export const DANGOTE_ROLES: UserRole[] = ['rh', 'superviseur-dangote', 'employe-dangote', 'agent-dangote', 'agent-miams'];
+
 export const ROLE_PAGES: Record<UserRole, PageName[]> = {
   // Parent : UN seul parcours continu (Accès Abonné). La page « Mon compte »
   // est retirée de l'espace parent.
-  client: ['home', 'menus', 'children', 'subscription', 'qrcode', 'paymentsuccess', 'paymentfailure', 'entities'],
+  client: ['home', 'menus', 'children', 'subscription', 'qrcode', 'paymentsuccess', 'paymentfailure'],
   // Superviseur cantine : tout le terrain (menus, paramètres, établissements),
   // y compris les réclamations. La caisse (POS, encaissement, espace repas)
   // est réservée au Caissier. « Mon compte » est retiré de son périmètre.
-  personnel: ['home', 'subscriptions', 'paiements', 'qrgallery', 'users', 'settings', 'menu', 'dashboard', 'paymentsuccess', 'paymentfailure', 'entities'],
+  personnel: ['home', 'subscriptions', 'paiements', 'qrgallery', 'users', 'settings', 'menu', 'dashboard', 'paymentsuccess', 'paymentfailure'],
   // Caissier : POS uniquement (caisse, scan QR élève). « Mon compte » retiré.
   gestionnaire: ['pos', 'paymentsuccess', 'paymentfailure'],
   // Espace ISM : pilotage + suivi uniquement (sans menus/paramètres/établissements)
-  admin: [...ISM_PAGES, 'dangote-rh', 'dangote-import-employes', 'dangote-budget-recharge', 'paymentsuccess', 'paymentfailure'],
+  admin: [...ISM_PAGES, 'paymentsuccess', 'paymentfailure'],
   // DCH Dangote : gestion employés, cartes repas, achats de talons et crédit.
   // La page « Entités » est retirée de TOUT l'espace Dangote.
   rh: ['dangote-rh', 'dangote-qrgallery', 'dangote-import-employes', 'dangote-budget-recharge', 'profile', 'paymentsuccess', 'paymentfailure'],

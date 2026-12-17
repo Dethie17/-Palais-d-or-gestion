@@ -33,7 +33,7 @@ import { normalizeUsername, isValidUsername, STAFF_SIGNUP_FLAG } from '../_lib/u
 import { personalQrToken } from '../_lib/qrToken.js';
 import { insertUserProfile, legacyPasswordHash } from '../_lib/profile.js';
 import { authEmailForUser, findAuthUserByEmail } from '../_lib/parentAuth.js';
-import { requireRole, callerMayCreateAgentRole, agentRolesForCaller, CREATE_USER_ROLES, DELETE_USER_ROLES, UPDATE_ACCOUNT_ROLES, type Caller } from '../_lib/session.js';
+import { requireRole, callerMayCreateAgentRole, agentRolesForCaller, CREATE_USER_ROLES, DELETE_USER_ROLES, UPDATE_ACCOUNT_ROLES, isDangoteRole, type Caller } from '../_lib/session.js';
 import { enforceKeyRateLimit } from '../_lib/rateLimit.js';
 import {
   handlePreflight,
@@ -246,9 +246,7 @@ function isAgentRole(value: unknown): value is AgentRole {
   return value === 'agent-dangote' || value === 'agent-miams';
 }
 
-function managedEntityId(caller: Caller, body: CreateBody): string {
-  const requested = typeof body.entiteId === 'string' ? body.entiteId.trim() : '';
-  if (caller.role === 'admin' && requested) return requested;
+function managedEntityId(caller: Caller): string {
   return (caller.entiteId ?? '').trim();
 }
 
@@ -261,7 +259,7 @@ async function listAgentAccounts(
   if (rejectForeignOrigin(req, res)) return;
   if (!enforceKeyRateLimit(res, 'auth:list-agent-accounts', caller.username, 60, 60_000)) return;
 
-  const entiteId = managedEntityId(caller, body);
+  const entiteId = managedEntityId(caller);
   if (!entiteId) return sendError(res, 400, 'Aucune entité Dangote associée à ce compte.');
   const roles = agentRolesForCaller(caller.role);
   if (roles.length === 0) return sendError(res, 403, 'Droits insuffisants pour gérer les agents.');
@@ -327,7 +325,7 @@ async function updateAgentAccount(
     return sendError(res, 400, 'Mot de passe de 8 caractères minimum.');
   }
 
-  const entiteId = managedEntityId(caller, body);
+  const entiteId = managedEntityId(caller);
   if (!entiteId) return sendError(res, 400, 'Aucune entité Dangote associée à ce compte.');
 
   let db;
@@ -515,7 +513,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     const { data: profile, error: lookupError } = await db
       .from('users')
-      .select('auth_id')
+      .select('auth_id, role, entite_id')
       .eq('username', resetUsername)
       .maybeSingle();
 
@@ -523,7 +521,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return sendError(res, 404, 'Compte introuvable.');
     }
 
-    const authId = (profile as { auth_id?: string | null }).auth_id;
+    const target = profile as { auth_id?: string | null; role?: string | null; entite_id?: string | null };
+    if (!target.role || !VALID_ROLES.includes(target.role as Role) || isDangoteRole(target.role as Role)) {
+      return sendError(res, 403, 'La Direction ISM ne gère pas les comptes Dangote.');
+    }
+    if (!caller.entiteId || target.entite_id !== caller.entiteId) {
+      return sendError(res, 403, 'Compte hors de votre entité.');
+    }
+    if (caller.role !== 'admin' && target.role !== 'client') {
+      return sendError(res, 403, 'Seuls les comptes parents peuvent être modifiés ici.');
+    }
+
+    const authId = target.auth_id;
     if (!authId) {
       return sendError(res, 409, 'Ce compte n’est pas encore rattaché à un compte d’authentification.');
     }
@@ -548,14 +557,24 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   if (!VALID_ROLES.includes(role)) {
     return sendError(res, 400, 'Rôle invalide.');
   }
-  const isDangoteRole = role === 'rh' || role === 'superviseur-dangote'
-    || role === 'employe-dangote' || role === 'agent-dangote' || role === 'agent-miams';
-  if (isDangoteRole && !entiteId) {
+  const targetIsDangote = isDangoteRole(role);
+  if (targetIsDangote && !entiteId) {
     return sendError(res, 400, 'Entité requise pour un rôle Dangote.');
   }
-  // Chaque espace crée uniquement son agent de terrain, dans SON entité :
-  // DCH → Agent Dangote ; MIAM'S → Agent MIAM'S. Les comptes de direction
-  // restent réservés à l'admin.
+  const callerEntiteId = (caller.entiteId ?? '').trim();
+  if (caller.role === 'admin') {
+    if (!callerEntiteId) {
+      return sendError(res, 403, 'Entité de la Direction introuvable.');
+    }
+    if (targetIsDangote) {
+      return sendError(res, 403, 'La Direction ISM ne crée pas de comptes Dangote.');
+    }
+    if (entiteId && entiteId !== callerEntiteId) {
+      return sendError(res, 403, 'Entité non autorisée.');
+    }
+  }
+  // Chaque espace Dangote crée uniquement son agent de terrain, dans SON
+  // entité : DCH → Agent Dangote ; MIAM'S → Agent MIAM'S.
   if (caller.role === 'superviseur-dangote' || caller.role === 'rh') {
     if (!callerMayCreateAgentRole(caller.role, role)) {
       return sendError(
@@ -617,7 +636,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       role,
       auth_id: created.user.id,
       qr_token: personalQrToken(username),
-      entite_id: isDangoteRole ? entiteId : null,
+      entite_id: targetIsDangote ? entiteId : caller.role === 'admin' ? callerEntiteId : null,
     },
     password,
   );

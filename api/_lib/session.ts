@@ -41,6 +41,15 @@ export interface Caller {
   entiteId?: string | null;
 }
 
+/** Rôles propres à l'entité GROUPE ISM. */
+export const ISM_ROLES: AppRole[] = ['client', 'personnel', 'gestionnaire', 'admin'];
+/** Rôles propres à l'entité DANGOTE. */
+export const DANGOTE_ROLES: AppRole[] = ['rh', 'superviseur-dangote', 'employe-dangote', 'agent-dangote', 'agent-miams'];
+
+export function isDangoteRole(role: AppRole): boolean {
+  return DANGOTE_ROLES.includes(role);
+}
+
 /** Rôles autorisés à administrer les comptes et la comptabilité. */
 export const ADMIN_ONLY: AppRole[] = ['admin'];
 /** Rôles autorisés à modifier leur propre identifiant et mot de passe. */
@@ -52,7 +61,6 @@ export const CREATE_USER_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote
 export const AGENT_ROLES: AppRole[] = ['agent-dangote', 'agent-miams'];
 
 export function agentRolesForCaller(callerRole: AppRole): AppRole[] {
-  if (callerRole === 'admin') return [...AGENT_ROLES];
   if (callerRole === 'rh') return ['agent-dangote'];
   if (callerRole === 'superviseur-dangote') return ['agent-miams'];
   return [];

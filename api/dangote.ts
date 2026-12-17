@@ -52,11 +52,11 @@ import { enforceIpRateLimit, enforceKeyRateLimit } from './_lib/rateLimit.js';
 
 export const config = { runtime: 'nodejs' };
 
-const DANGOTE_STAFF: AppRole[] = ['admin', 'rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'];
-const DANGOTE_RH: AppRole[] = ['admin', 'rh'];
-const MIAMS_ROLES: AppRole[] = ['admin', 'agent-miams'];
-const ENTRY_ROLES: AppRole[] = ['admin', 'agent-dangote'];
-const CARD_RECHARGE_ROLES: AppRole[] = ['admin', 'rh', 'superviseur-dangote', 'agent-miams'];
+const DANGOTE_STAFF: AppRole[] = ['rh', 'superviseur-dangote', 'agent-dangote', 'agent-miams'];
+const DANGOTE_RH: AppRole[] = ['rh'];
+const MIAMS_ROLES: AppRole[] = ['agent-miams'];
+const ENTRY_ROLES: AppRole[] = ['agent-dangote'];
+const CARD_RECHARGE_ROLES: AppRole[] = ['rh', 'superviseur-dangote', 'agent-miams'];
 
 type Body = Record<string, unknown>;
 
@@ -178,29 +178,15 @@ function publicBaseUrl(): string {
   return 'https://orestosn.com';
 }
 
-async function resolveEntite(db: SupabaseClient, caller: Caller, requested: unknown): Promise<string | null> {
+function resolveEntite(caller: Caller, requested: unknown): string | null {
   const explicit = text(requested);
-  if (explicit) {
-    if (caller.role !== 'admin' && caller.entiteId && explicit !== caller.entiteId) return null;
-    return explicit;
-  }
-  if (caller.entiteId) return caller.entiteId;
-  if (caller.role === 'admin') {
-    const { data } = await db.from('entites').select('id').eq('slug', 'dangote').maybeSingle();
-    return (data as { id?: string } | null)?.id ?? null;
-  }
-  return null;
+  if (explicit) return caller.entiteId && explicit !== caller.entiteId ? null : explicit;
+  return caller.entiteId ?? null;
 }
 
-async function ensureStaffEntity(
-  db: SupabaseClient,
-  caller: Caller,
-  body: Body,
-): Promise<{ entiteId: string } | null> {
-  const entiteId = await resolveEntite(db, caller, body.entiteId);
-  if (!entiteId) return null;
-  if (caller.role !== 'admin' && caller.entiteId && caller.entiteId !== entiteId) return null;
-  return { entiteId };
+function ensureStaffEntity(caller: Caller, body: Body): { entiteId: string } | null {
+  const entiteId = resolveEntite(caller, body.entiteId);
+  return entiteId ? { entiteId } : null;
 }
 
 async function findEmployeeByScan(
@@ -252,9 +238,6 @@ async function scanEntry(
   }
   const code = text(body.code) || text(body.qrToken) || text(body.matricule);
   if (!code) return sendError(res, 400, 'Scannez le bon ou saisissez le matricule.');
-  if (caller.role !== 'admin' && !ENTRY_ROLES.includes(caller.role)) {
-    return sendError(res, 403, "Seul l'agent Dangote enregistre les entrées.");
-  }
 
   const employe = await findEmployeeByScan(db, entiteId, code);
   if (!employe) return sendError(res, 404, 'Bon repas ou matricule introuvable.');
@@ -1584,7 +1567,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   if (!caller) return;
 
   const db = adminClient();
-  const scope = await ensureStaffEntity(db, caller, body);
+  const scope = ensureStaffEntity(caller, body);
   if (!scope) {
     return sendError(res, 403, 'Entité Dangote non autorisée.');
   }
@@ -1613,7 +1596,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       case 'entry.scan':
         return await scanEntry(db, res, caller, entiteId, body);
       case 'entry.pending':
-        if (!['admin', 'rh', 'superviseur-dangote', 'agent-miams'].includes(caller.role)) {
+        if (!['rh', 'superviseur-dangote', 'agent-miams'].includes(caller.role)) {
           return sendError(res, 403, "Seul MIAM'S consulte les entrées en attente.");
         }
         return await pendingEntries(db, res, entiteId);

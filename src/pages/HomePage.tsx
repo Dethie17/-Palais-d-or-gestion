@@ -9,7 +9,7 @@ import { localDateKey, menuDateLabel, menuShortDateLabel, startOfWeekIso, weekDa
 import { isOfficialFormula } from '@/lib/formulas';
 import {
   QrCode, UtensilsCrossed, Wallet, History, CalendarDays, TrendingUp,
-  LayoutDashboard, Users, Banknote, ArrowRight, Clock, Building2,
+  LayoutDashboard, Users, Banknote, ArrowRight, Clock,
   CheckCircle, XCircle, Ticket, Baby,
 } from 'lucide-react';
 
@@ -353,8 +353,6 @@ const HomePage = ({ onNavigate }: HomePageProps) => {
             <QuickLink title="Finance" desc="Ventes, abonnements, solde ISM" icon={<Banknote className="w-6 h-6 text-white" />} gradient="from-slate-800 to-slate-900" onClick={() => onNavigate('finance')} />
             <QuickLink title="Utilisateurs & accès" desc="Comptes, rôles et périmètres" icon={<Users className="w-6 h-6 text-white" />} gradient="from-slate-800 to-slate-900" onClick={() => onNavigate('users')} />
             <QuickLink title="Abonnés & paiements" desc="Encaissements Wave & Orange Money" icon={<Users className="w-6 h-6 text-white" />} gradient="from-slate-800 to-slate-900" onClick={() => onNavigate('subscriptions')} />
-            <QuickLink title="Espace RH Dangote" desc="Employés, subventions et suivi cantine" icon={<Building2 className="w-6 h-6 text-white" />} gradient="from-indigo-700 to-indigo-600" onClick={() => onNavigate('dangote-rh')} />
-            <QuickLink title="Recharge budget Dangote" desc="Créditer le budget via SycaPay (Wave / Orange Money)" icon={<Banknote className="w-6 h-6 text-white" />} gradient="from-emerald-700 to-teal-700" onClick={() => onNavigate('dangote-budget-recharge')} />
           </div>
         </>
       )}

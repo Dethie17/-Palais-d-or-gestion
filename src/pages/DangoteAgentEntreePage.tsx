@@ -28,7 +28,7 @@ interface ScanResult {
 const DangoteAgentEntreePage = () => {
   const { user } = useAuth();
   const entiteId = user?.entiteId ?? '';
-  const allowed = user?.role === 'agent-dangote' || user?.role === 'admin';
+  const allowed = user?.role === 'agent-dangote';
 
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);

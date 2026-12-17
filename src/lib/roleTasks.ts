@@ -57,8 +57,6 @@ const DIRECTION_TASKS: RoleTask[] = [
   { label: 'Utilisateurs & accès', page: 'users', detail: 'Voir parents, enfants et périmètres — supprimer définitivement un parent' },
   { label: 'Import du fichier élèves', page: 'import-eleves', detail: 'Créer les accès parents par numéro de téléphone' },
   { label: 'Historique des commandes', page: 'history', detail: 'Tout ce qui a été vendu ou servi, par enfant' },
-  { label: 'Espace RH Dangote', page: 'dangote-rh', detail: 'Employés, subventions et suivi de la cantine Dangote' },
-  { label: 'Recharge budget Dangote', page: 'dangote-budget-recharge', detail: 'Créditer le budget cantine via SycaPay (Wave / Orange Money)' },
 ];
 
 /** Référentiel du rôle de direction : Espace ISM (structure partenaire). */

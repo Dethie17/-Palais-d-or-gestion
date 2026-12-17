@@ -3,6 +3,7 @@ import { PageName } from '@/types/menu';
 import { useAuth, UserRole } from '@/context/AuthContext';
 import { useResto } from '@/context/RestoContext';
 import { getRoleDef } from '@/lib/roleTasks';
+import { DANGOTE_ROLES } from '@/lib/permissions';
 import { getClientQrToken } from '@/lib/clientQr';
 import { addLocalUserHashed, getLocalUsers, isDemoAccount, removeLocalUser } from '@/context/AuthContext';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
@@ -21,6 +22,7 @@ interface DbUser {
   id: number;
   username: string;
   role: string;
+  entite_id?: string | null;
   created_at?: string;
 }
 
@@ -56,24 +58,35 @@ const SettingsPage = ({ onNavigate }: SettingsPageProps) => {
 
   const loadUsers = async () => {
     setLoading(true);
-    const local: DbUser[] = getLocalUsers().map((u, i) => ({
-      id: -(i + 1),
-      username: u.username,
-      role: u.role,
-    }));
+    const entiteId = user?.entiteId ?? '';
+    const local: DbUser[] = getLocalUsers()
+      .filter((u) => !DANGOTE_ROLES.includes(u.role))
+      .map((u, i) => ({
+        id: -(i + 1),
+        username: u.username,
+        role: u.role,
+      }));
     if (!isSupabaseConfigured) {
       setDbUsers(local);
       setOffline(true);
       setLoading(false);
       return;
     }
+    if (!entiteId) {
+      setDbUsers([]);
+      setOffline(false);
+      setLoading(false);
+      return;
+    }
     try {
       const { data, error } = await supabase
         .from('users')
-        .select('id, username, role, created_at')
+        .select('id, username, role, entite_id, created_at')
+        .eq('entite_id', entiteId)
         .order('username', { ascending: true });
       if (error) throw error;
-      const remote = ((data ?? []) as DbUser[]);
+      const remote = ((data ?? []) as DbUser[])
+        .filter((u) => u.entite_id === entiteId && !DANGOTE_ROLES.includes(u.role as UserRole));
       const seen = new Set(remote.map((u) => u.username));
       // Toujours afficher les comptes locaux (ils permettent la connexion hors-ligne)
       setDbUsers([...remote, ...local.filter((u) => !seen.has(u.username))]);

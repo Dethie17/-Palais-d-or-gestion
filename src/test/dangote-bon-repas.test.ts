@@ -29,4 +29,11 @@ describe('Bons repas Dangote — double validation', () => {
     expect(entree.tasks.some((task) => task.page === 'dangote-agent-entree')).toBe(true);
     expect(miams.tasks.some((task) => task.page === 'dangote-agent-miams')).toBe(true);
   });
+
+  it('l’espace ISM n’a aucun accès aux espaces Dangote', () => {
+    for (const page of ['dangote-rh', 'dangote-qrgallery', 'dangote-import-employes', 'dangote-budget-recharge', 'dangote-superviseur', 'dangote-agent-entree', 'dangote-agent-miams'] as const) {
+      expect(canAccess('admin', page)).toBe(false);
+    }
+    expect(ROLE_PAGES.admin.some((page) => page.startsWith('dangote-'))).toBe(false);
+  });
 });

@@ -157,7 +157,7 @@ DECLARE
   v_repas_jour INTEGER := 0;
 BEGIN
   IF NOT public.dangote_actor_allowed(
-    p_acteur_id, p_entite_id, ARRAY['admin', 'agent-dangote']
+    p_acteur_id, p_entite_id, ARRAY['agent-dangote']
   ) THEN
     RETURN jsonb_build_object('outcome', 'forbidden', 'message', 'Seul l’agent Dangote peut enregistrer une entrée.');
   END IF;
@@ -293,7 +293,7 @@ DECLARE
   v_reference TEXT;
 BEGIN
   IF NOT public.dangote_actor_allowed(
-    p_acteur_id, p_entite_id, ARRAY['admin', 'agent-miams', 'superviseur-dangote']
+    p_acteur_id, p_entite_id, ARRAY['agent-miams', 'superviseur-dangote']
   ) THEN
     RETURN jsonb_build_object('outcome', 'forbidden', 'message', 'Seul l’agent MIAM’S peut valider et débiter le repas.');
   END IF;
@@ -581,7 +581,7 @@ DECLARE
   v_repas_restants INTEGER := 0;
 BEGIN
   IF NOT public.dangote_actor_allowed(
-    p_acteur_id, p_entite_id, ARRAY['admin', 'rh', 'superviseur-dangote']
+    p_acteur_id, p_entite_id, ARRAY['rh', 'superviseur-dangote']
   ) THEN
     RETURN jsonb_build_object('outcome', 'forbidden', 'message', 'Droits insuffisants.');
   END IF;
@@ -698,7 +698,7 @@ DECLARE
 BEGIN
   IF NOT public.dangote_actor_allowed(
     p_acteur_id, p_entite_id,
-    ARRAY['admin', 'rh', 'superviseur-dangote', 'agent-miams']
+    ARRAY['rh', 'superviseur-dangote', 'agent-miams']
   ) THEN
     RETURN jsonb_build_object('outcome', 'forbidden', 'message', 'Droits insuffisants pour recharger une carte.');
   END IF;

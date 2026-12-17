@@ -20,7 +20,7 @@ import {
 const DangoteQrGalleryPage = () => {
   const { user } = useAuth();
   const entiteId = user?.entiteId ?? '';
-  const allowed = Boolean(user && (user.role === 'rh' || user.role === 'superviseur-dangote' || user.role === 'admin'));
+  const allowed = user?.role === 'rh' || user?.role === 'superviseur-dangote';
 
   const [employes, setEmployes] = useState<DangoteEmploye[]>([]);
   const [loading, setLoading] = useState(true);

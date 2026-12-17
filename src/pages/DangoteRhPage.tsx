@@ -127,7 +127,7 @@ function paymentTone(statut: string): 'green' | 'amber' | 'red' | 'slate' {
 const DangoteRhPage = ({ onNavigate }: { onNavigate?: (page: string) => void }) => {
   const { user } = useAuth();
   const entiteId = user?.entiteId ?? '';
-  const allowed = Boolean(user && (user.role === 'rh' || user.role === 'admin'));
+  const allowed = user?.role === 'rh';
 
   const [dashboard, setDashboard] = useState<DangoteDashboard | null>(null);
   const [loading, setLoading] = useState(true);
