@@ -42,3 +42,4 @@ certifs/
 *.key
 *.crt
 dist-deploy.zip
+backups/

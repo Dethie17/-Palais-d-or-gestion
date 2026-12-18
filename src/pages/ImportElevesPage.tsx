@@ -16,7 +16,7 @@ import { childNaturalKey } from '@/lib/childIdentity';
 import { recordImportBatch, fetchImportBatches, type ImportBatchRow } from '@/lib/importBatches';
 import { toSheetData } from '@/lib/excelImport';
 import { CYCLES, cycleOfClass, canonicalClassName, isKnownClass, allClasses, CYCLE_LABEL } from '@/lib/schoolCycles';
-import writeXlsxFile from 'write-excel-file';
+import writeXlsxFile from 'write-excel-file/browser';
 import type { SchoolCycle } from '@/types/menu';
 import {
   Upload, FileSpreadsheet, Download, CheckCircle,
@@ -90,7 +90,7 @@ const downloadReportXlsx = async (
   const blob = await writeXlsxFile(sheet, {
     sheet: 'Rapport',
     columns: [10, 32, 18, 56].map((w) => ({ width: w })),
-  });
+  }).toBlob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

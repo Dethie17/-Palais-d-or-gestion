@@ -31,7 +31,7 @@
  * navigateur.
  */
 import readXlsxFile from 'read-excel-file';
-import writeXlsxFile, { type SheetData } from 'write-excel-file';
+import writeXlsxFile, { type SheetData } from 'write-excel-file/browser';
 import { cycleOfClass, canonicalClassName } from '@/lib/schoolCycles';
 import { childNaturalKey } from '@/lib/childIdentity';
 import { normalizeParentPhone, isValidParentPhone } from '@/lib/parentIdentity';
@@ -298,7 +298,7 @@ export async function buildTemplateBlob(): Promise<Blob> {
   return writeXlsxFile(toSheetData([[...IMPORT_HEADERS]]), {
     sheet: 'Eleves',
     columns: IMPORT_HEADERS.map((h) => ({ width: Math.max(h.length + 2, 16) })),
-  });
+  }).toBlob();
 }
 
 /* ------------------------------------------------------------------ */
@@ -480,5 +480,5 @@ export async function buildParentTemplateBlob(): Promise<Blob> {
   return writeXlsxFile(toSheetData([[...PARENT_IMPORT_HEADERS]]), {
     sheet: 'Parents',
     columns: PARENT_IMPORT_HEADERS.map((h) => ({ width: Math.max(h.length + 2, 16) })),
-  });
+  }).toBlob();
 }

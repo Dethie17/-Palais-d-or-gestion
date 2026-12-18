@@ -100,11 +100,11 @@ vi.mock('@/lib/financeApi', () => ({
   fetchValidatedFinance: vi.fn(async () => null),
 }));
 
-vi.mock('write-excel-file', () => ({
-  default: vi.fn(async () => new Blob(['xlsx'])),
+vi.mock('write-excel-file/browser', () => ({
+  default: vi.fn(() => ({ toBlob: async () => new Blob(['xlsx']) })),
 }));
 
-import writeXlsxFile from 'write-excel-file';
+import writeXlsxFile from 'write-excel-file/browser';
 import SubscriptionsAdminPage from '@/pages/SubscriptionsAdminPage';
 
 /**

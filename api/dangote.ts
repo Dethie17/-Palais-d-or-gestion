@@ -406,7 +406,7 @@ async function audit(
   caller: Caller,
   action: string,
   cibleType: string,
-  cibleId: string,
+  cibleId: string | null,
   details: Record<string, unknown>,
 ): Promise<void> {
   await db.from('dangote_audit_log').insert({

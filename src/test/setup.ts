@@ -1,4 +1,4 @@
-import "@testing-library/jest-dom";
+import "@testing-library/jest-dom/vitest";
 import { vi, beforeEach } from "vitest";
 
 // Les tests ne touchent JAMAIS au Supabase distant : la synchro est

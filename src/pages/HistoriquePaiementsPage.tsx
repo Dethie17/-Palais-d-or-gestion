@@ -22,7 +22,7 @@ import { normKey, toSheetData } from '@/lib/excelImport';
 import { formatParentPhone } from '@/lib/parentIdentity';
 import { formatCurrency } from '@/lib/utils';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import writeXlsxFile from 'write-excel-file';
+import writeXlsxFile from 'write-excel-file/browser';
 import {
   ReceiptText, FileSpreadsheet, Download, Search, ChevronLeft, ChevronRight, Loader2, RefreshCw,
 } from 'lucide-react';
@@ -347,7 +347,7 @@ const HistoriquePaiementsPage = () => {
     const blob = await writeXlsxFile(sheet, {
       sheet: 'Paiements',
       columns: [22, 16, 16, 14, 18, 18, 14, 16, 16, 8, 12].map((w) => ({ width: w })),
-    });
+    }).toBlob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

@@ -8,7 +8,7 @@ import { cycleOfFormula } from '@/lib/formulas';
 import { fetchValidatedFinance, type ValidatedFinance } from '@/lib/financeApi';
 import { listeEnfantsInscrits, type EnfantInscrit } from '@/lib/enfantsInscrits';
 import { toSheetData } from '@/lib/excelImport';
-import writeXlsxFile from 'write-excel-file';
+import writeXlsxFile from 'write-excel-file/browser';
 import {
   Users, Banknote, CheckCircle, XCircle, Receipt,
   GraduationCap, Baby, QrCode, FileSpreadsheet,
@@ -200,7 +200,7 @@ const SubscriptionsAdminPage = () => {
       const blob = await writeXlsxFile(sheet, {
         sheet: 'Enfants abonnés',
         columns: [24, 24, 14].map((width) => ({ width })),
-      });
+      }).toBlob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

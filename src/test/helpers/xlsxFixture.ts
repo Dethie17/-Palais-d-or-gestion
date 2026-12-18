@@ -1,4 +1,4 @@
-import writeXlsxFile, { type SheetData } from 'write-excel-file';
+import writeXlsxFile, { type SheetData } from 'write-excel-file/browser';
 
 /**
  * Fixture .xlsx pour les tests.
@@ -18,7 +18,7 @@ export async function xlsxFile(
   const sheet = rows.map((row) =>
     row.map((value) => ({ value: value as string | number | boolean | Date | null })),
   ) as unknown as SheetData;
-  const blob = await writeXlsxFile(sheet, { sheet: sheetName });
+  const blob = await writeXlsxFile(sheet, { sheet: sheetName }).toBlob();
   return new File([blob], name, {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });

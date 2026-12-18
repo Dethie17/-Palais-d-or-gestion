@@ -102,7 +102,7 @@ export default defineConfig(({ mode }) => ({
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   build: {
@@ -111,12 +111,28 @@ export default defineConfig(({ mode }) => ({
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ["react", "react-dom"],
-          supabase: ["@supabase/supabase-js"],
-          charts: ["recharts"],
-          pdf: ["jspdf"],
-          qr: ["qrcode.react", "html5-qrcode"],
+        manualChunks(id) {
+          const normalized = id.replace(/\\/g, "/");
+          if (!normalized.includes("/node_modules/")) return undefined;
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(normalized)) return "vendor";
+          if (normalized.includes("/node_modules/@supabase/")) return "supabase";
+          if (
+            normalized.includes("/node_modules/recharts/") ||
+            normalized.includes("/node_modules/d3-") ||
+            normalized.includes("/node_modules/victory-vendor/") ||
+            normalized.includes("/node_modules/react-smooth/") ||
+            normalized.includes("/node_modules/decimal.js-light/")
+          ) {
+            return "charts";
+          }
+          if (normalized.includes("/node_modules/jspdf/")) return "pdf";
+          if (
+            normalized.includes("/node_modules/qrcode.react/") ||
+            normalized.includes("/node_modules/html5-qrcode/")
+          ) {
+            return "qr";
+          }
+          return undefined;
         },
       },
     },

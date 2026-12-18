@@ -3,7 +3,7 @@ import { useApp } from '@/context/AppContext';
 import { useResto } from '@/context/RestoContext';
 import { useAuth } from '@/context/AuthContext';
 import type { ExpenseCategory, KioskOrder, ORestoPayment, Order } from '@/types/menu';
-import writeXlsxFile from 'write-excel-file';
+import writeXlsxFile from 'write-excel-file/browser';
 import { formatCurrency } from '@/lib/utils';
 import { toSheetData } from '@/lib/excelImport';
 import { ismPeriod, isAboPayment } from '@/lib/ismFinance';
@@ -269,7 +269,7 @@ const FinancePage = () => {
     const blob = await writeXlsxFile(sheet, {
       sheet: 'Finance',
       columns: [{ width: 46 }, { width: 18 }],
-    });
+    }).toBlob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
