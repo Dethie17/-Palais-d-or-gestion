@@ -8,6 +8,8 @@
 
 revoke execute on function public.generate_qr_token() from public;
 revoke execute on function public.check_anon_exposure() from public;
+revoke execute on function public.generate_qr_token() from anon;
+revoke execute on function public.check_anon_exposure() from anon;
 
 grant execute on function public.generate_qr_token() to authenticated, service_role;
 grant execute on function public.check_anon_exposure() to authenticated, service_role;
