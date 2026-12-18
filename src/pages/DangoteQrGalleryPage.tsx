@@ -91,7 +91,7 @@ const DangoteQrGalleryPage = () => {
         <DangotePageHeader
           eyebrow="Cartes employés"
           title="Cartes employés Dangote"
-          description="Chaque carte porte le QR de l’employé et son solde de repas. Impression sur papier, remise nominative."
+          description="Chaque carte porte le QR de l’employé. L’historique de consommation et les plats restants s’affichent après le scan. Impression sur papier, remise nominative."
           icon={<QrCode className="h-5 w-5" />}
           actions={
             <button className={primaryButtonClass} onClick={() => window.print()}>
@@ -171,13 +171,11 @@ const DangoteQrGalleryPage = () => {
                 <QRCodeSVG value={employe.qr_token} size={132} />
               </div>
 
-              <div className="mt-3 rounded-xl bg-green-50 px-3 py-2 text-center">
-                <p className="text-[10px] font-black uppercase tracking-wide text-green-700">Repas restants</p>
-                <p className="text-3xl font-black leading-none text-green-800">{employe.repas_restants ?? 0}</p>
-                <p className="mt-1 text-[10px] font-semibold text-green-700">1 repas par jour · double validation</p>
-              </div>
+              <p className="mt-3 text-center text-[10px] font-semibold uppercase tracking-wide text-green-700">
+                1 repas par jour · double validation
+              </p>
 
-              <p className="mt-2 text-center text-[9px] leading-tight text-slate-500">
+              <p className="mt-1 text-center text-[9px] leading-tight text-slate-500">
                 Valable une fois scanné par l’agent Dangote à l’entrée, puis par l’agent MIAM’S.
               </p>
               <p className="mt-1 break-all text-center font-mono text-[9px] text-slate-400">{employe.qr_token}</p>

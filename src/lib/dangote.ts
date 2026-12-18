@@ -485,6 +485,57 @@ export async function fetchDangoteEmployeeHistory(
   return { repas: repas.rows, entrees: entrees.rows, error: null };
 }
 
+export interface DangoteScanHistoryEmploye {
+  id: string;
+  matricule: string;
+  nom: string;
+  prenom: string;
+  service: string | null;
+  poste: string | null;
+  repas_restants: number;
+}
+
+export interface DangoteScanHistoryRepas {
+  id: string;
+  date_jour: string;
+  type_repas: 'standard' | 'premium';
+  prix: number;
+  statut: 'valide' | 'annule';
+  created_at: string;
+  reference: string | null;
+}
+
+export interface DangoteScanHistoryEntree {
+  id: string;
+  date_jour: string;
+  statut: 'en_attente' | 'consomme';
+  scanne_le: string;
+  scanne_par_username: string | null;
+  consomme_le: string | null;
+}
+
+export interface DangoteScanHistoryResult {
+  employe: DangoteScanHistoryEmploye;
+  repas: DangoteScanHistoryRepas[];
+  entrees: DangoteScanHistoryEntree[];
+}
+
+export async function fetchDangoteScanHistory(
+  entiteId: string,
+  params: { employeId?: string; code?: string },
+): Promise<DangoteScanHistoryResult> {
+  const result = await dangoteApi<DangoteScanHistoryResult & DangoteApiResponse>('employee.scanHistory', {
+    entiteId,
+    employeId: params.employeId,
+    code: params.code,
+  });
+  return {
+    employe: result.employe,
+    repas: result.repas ?? [],
+    entrees: result.entrees ?? [],
+  };
+}
+
 export interface DangoteControlHistory {
   audit: DangoteAuditLog[];
   entrees: DangoteEntree[];

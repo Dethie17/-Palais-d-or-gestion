@@ -253,7 +253,16 @@ async function scanEntry(
     if (isMissingFunction(error) || schemaMissing(error)) return failSchema(res);
     return failDb(res, error as ApiError);
   }
-  return scanResult(res, (data ?? {}) as Record<string, unknown>);
+  const result = (data ?? {}) as Record<string, unknown>;
+  return scanResult(res, {
+    ...result,
+    employe_id: employe.id,
+    matricule: employe.matricule,
+    nom: employe.nom,
+    prenom: employe.prenom,
+    service: employe.service ?? null,
+    repas_restants: employe.repas_restants ?? result.repas_restants ?? 0,
+  });
 }
 
 async function prepareMeal(
@@ -398,6 +407,78 @@ async function pendingEntries(
     return failDb(res, error as ApiError);
   }
   return sendJson(res, 200, { ok: true, outcome: 'pending', entries: data ?? [] });
+}
+
+async function scanHistory(
+  db: SupabaseClient,
+  res: ServerResponse,
+  entiteId: string,
+  body: Body,
+): Promise<void> {
+  const employeId = text(body.employeId);
+  const code = text(body.code) || text(body.qrToken) || text(body.matricule);
+  if (!employeId && !code) return sendError(res, 400, 'Employé obligatoire.');
+
+  let employe: EmployeeRow | null = null;
+  if (employeId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(employeId)) {
+      return sendError(res, 400, 'Employé invalide.');
+    }
+    const { data, error } = await db
+      .from('dangote_employes')
+      .select('id, entite_id, matricule, nom, prenom, service, poste, actif, qr_token, repas_restants')
+      .eq('entite_id', entiteId)
+      .eq('id', employeId)
+      .maybeSingle();
+    if (error) {
+      if (schemaMissing(error)) return failSchema(res);
+      return failDb(res, error as ApiError);
+    }
+    employe = (data as EmployeeRow | null) ?? null;
+  } else {
+    employe = await findEmployeeByScan(db, entiteId, code);
+  }
+  if (!employe) return sendError(res, 404, 'Bon repas ou matricule introuvable.');
+
+  const [repasResult, entreesResult] = await Promise.all([
+    db
+      .from('dangote_repas')
+      .select('id, date_jour, type_repas, prix, statut, created_at, reference')
+      .eq('entite_id', entiteId)
+      .eq('employe_id', employe.id)
+      .order('date_jour', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(100),
+    db
+      .from('dangote_entrees')
+      .select('id, date_jour, statut, scanne_le, scanne_par_username, consomme_le')
+      .eq('entite_id', entiteId)
+      .eq('employe_id', employe.id)
+      .order('date_jour', { ascending: false })
+      .order('scanne_le', { ascending: false })
+      .limit(100),
+  ]);
+  const historyError = (repasResult.error ?? entreesResult.error) as ApiError | null;
+  if (historyError) {
+    if (schemaMissing(historyError)) return failSchema(res);
+    return failDb(res, historyError);
+  }
+
+  return sendJson(res, 200, {
+    ok: true,
+    outcome: 'history',
+    employe: {
+      id: employe.id,
+      matricule: employe.matricule,
+      nom: employe.nom,
+      prenom: employe.prenom,
+      service: employe.service ?? null,
+      poste: employe.poste ?? null,
+      repas_restants: employe.repas_restants ?? 0,
+    },
+    repas: repasResult.data ?? [],
+    entrees: entreesResult.data ?? [],
+  });
 }
 
 async function audit(
@@ -1584,17 +1665,19 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   // Les agents de terrain n'ont que leur geste de service : aucune
   // administration, aucun menu, aucun règlement.
-  if (caller.role === 'agent-dangote' && action !== 'entry.scan') {
-    return sendError(res, 403, "L'agent Dangote ne peut qu'enregistrer les entrées.");
+  if (caller.role === 'agent-dangote' && !['entry.scan', 'employee.scanHistory'].includes(action)) {
+    return sendError(res, 403, "L'agent Dangote ne peut qu'enregistrer les entrées et consulter l'historique du bon.");
   }
-  if (caller.role === 'agent-miams' && !['entry.pending', 'meal.prepare', 'meal.validate', 'card.recharge'].includes(action)) {
-    return sendError(res, 403, "L'agent MIAM'S ne peut que valider les repas et recharger les cartes.");
+  if (caller.role === 'agent-miams' && !['entry.pending', 'meal.prepare', 'meal.validate', 'card.recharge', 'employee.scanHistory'].includes(action)) {
+    return sendError(res, 403, "L'agent MIAM'S ne peut que valider les repas, recharger les cartes et consulter l'historique du bon.");
   }
 
   try {
     switch (action) {
       case 'entry.scan':
         return await scanEntry(db, res, caller, entiteId, body);
+      case 'employee.scanHistory':
+        return await scanHistory(db, res, entiteId, body);
       case 'entry.pending':
         if (!['rh', 'superviseur-dangote', 'agent-miams'].includes(caller.role)) {
           return sendError(res, 403, "Seul MIAM'S consulte les entrées en attente.");

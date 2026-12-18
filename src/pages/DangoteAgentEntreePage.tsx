@@ -4,6 +4,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { useAuth } from '@/context/AuthContext';
 import { dangoteApi } from '@/lib/dangote';
 import type { DangoteApiResponse } from '@/types/dangote';
+import DangoteScanHistoryPanel from '@/components/dangote/DangoteScanHistoryPanel';
 import {
   DangotePageHeader,
   EmptyState,
@@ -17,6 +18,7 @@ import {
 interface ScanResult {
   outcome?: string;
   message?: string;
+  employe_id?: string;
   matricule?: string;
   nom?: string;
   prenom?: string;
@@ -24,6 +26,14 @@ interface ScanResult {
   repas_restants?: number;
   entree_id?: string;
 }
+
+const outcomeLabel = (outcome?: string): string => {
+  if (outcome === 'entree') return 'Entrée enregistrée';
+  if (outcome === 'deja_entree') return 'Entrée déjà scannée';
+  if (outcome === 'deja_repas') return 'Repas déjà validé aujourd’hui';
+  if (outcome === 'carte_epuisee') return 'Carte repas épuisée';
+  return 'Scan enregistré';
+};
 
 const DangoteAgentEntreePage = () => {
   const { user } = useAuth();
@@ -69,7 +79,12 @@ const DangoteAgentEntreePage = () => {
       setCode('');
     } catch (err) {
       const failure = err as Error & { outcome?: string; payload?: DangoteApiResponse };
-      setError(failure.payload?.message ?? failure.message);
+      const payload = failure.payload as unknown as ScanResult | undefined;
+      if (payload?.employe_id) {
+        setResult(payload);
+      } else {
+        setError(failure.payload?.message ?? failure.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -157,22 +172,30 @@ const DangoteAgentEntreePage = () => {
           ) : null}
           {result ? (
             <div className="space-y-3">
-              <div className="flex items-center gap-3 rounded-2xl bg-green-50 p-4">
-                <CheckCircle2 className="h-9 w-9 text-green-700" />
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wide text-green-700">
-                    {result.outcome === 'entree' ? 'Entrée enregistrée' : 'Entrée déjà scannée'}
-                  </p>
-                  <p className="text-lg font-black text-slate-900">
-                    {[result.prenom, result.nom].filter(Boolean).join(' ') || result.matricule}
-                  </p>
-                  <p className="text-sm text-slate-600">{result.matricule} · {result.service ?? 'Sans service'}</p>
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-200 p-3 text-sm text-slate-700">
-                <p><strong>Repas restants sur le bon :</strong> {result.repas_restants ?? '—'}</p>
-                <p className="mt-1 text-xs text-slate-500">{result.message}</p>
-              </div>
+              {(() => {
+                const entryOk = result.outcome === 'entree' || result.outcome === 'deja_entree';
+                return (
+                  <div className={`flex items-center gap-3 rounded-2xl p-4 ${entryOk ? 'bg-green-50' : 'bg-amber-50'}`}>
+                    <CheckCircle2 className={`h-9 w-9 ${entryOk ? 'text-green-700' : 'text-amber-700'}`} />
+                    <div>
+                      <p className={`text-xs font-black uppercase tracking-wide ${entryOk ? 'text-green-700' : 'text-amber-700'}`}>
+                        {outcomeLabel(result.outcome)}
+                      </p>
+                      <p className="text-lg font-black text-slate-900">
+                        {[result.prenom, result.nom].filter(Boolean).join(' ') || result.matricule}
+                      </p>
+                      <p className="text-sm text-slate-600">{result.matricule} · {result.service ?? 'Sans service'}</p>
+                    </div>
+                  </div>
+                );
+              })()}
+              {result.message ? <p className="text-xs font-medium text-slate-500">{result.message}</p> : null}
+              <DangoteScanHistoryPanel
+                key={`${result.employe_id ?? result.matricule ?? 'scan'}-${result.entree_id ?? result.outcome ?? ''}`}
+                entiteId={entiteId}
+                employeId={result.employe_id}
+                code={result.matricule}
+              />
               <button className={secondaryButtonClass} onClick={() => setResult(null)}>
                 Scanner le suivant
               </button>

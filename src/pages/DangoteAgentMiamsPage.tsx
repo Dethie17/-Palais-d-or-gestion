@@ -17,6 +17,7 @@ import { useAuth } from '@/context/AuthContext';
 import { dangoteApi, formatMoney } from '@/lib/dangote';
 import type { DangoteApiResponse } from '@/types/dangote';
 import DangoteCardRechargeDialog from '@/components/dangote/DangoteCardRechargeDialog';
+import DangoteScanHistoryPanel from '@/components/dangote/DangoteScanHistoryPanel';
 import {
   DangotePageHeader,
   EmptyState,
@@ -284,6 +285,13 @@ const DangoteAgentMiamsPage = () => {
                   {prepared.matricule} · {prepared.service ?? 'Sans service'} · Entrée scannée par {prepared.scanne_par ?? "l'agent Dangote"}
                 </p>
               </div>
+
+              <DangoteScanHistoryPanel
+                key={prepared.entree_id}
+                entiteId={entiteId}
+                employeId={prepared.employe_id}
+                code={prepared.matricule}
+              />
 
               <div className="grid grid-cols-2 gap-2">
                 {(['standard', 'premium'] as const).map((type) => {
